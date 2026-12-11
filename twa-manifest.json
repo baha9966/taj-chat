@@ -1,0 +1,48 @@
+{
+  "packageId": "app.tajchat.messenger",
+  "host": "mytajchat.com",
+  "name": "TajChat",
+  "launcherName": "TajChat",
+  "display": "standalone",
+  "themeColor": "#7C3AED",
+  "themeColorDark": "#090810",
+  "navigationColor": "#090810",
+  "navigationColorDark": "#090810",
+  "navigationDividerColor": "#090810",
+  "navigationDividerColorDark": "#090810",
+  "backgroundColor": "#090810",
+  "enableNotifications": true,
+  "startUrl": "/",
+  "iconUrl": "https://mytajchat.com/pwa-512x512.png",
+  "maskableIconUrl": "https://mytajchat.com/pwa-maskable-512x512.png",
+  "monochromeIconUrl": "https://mytajchat.com/pwa-192x192.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "tajchat"
+  },
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://mytajchat.com/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {
+    "locationDelegation": {
+      "enabled": true
+    },
+    "playBilling": {
+      "enabled": false
+    }
+  },
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "orientation": "portrait-primary",
+  "fingerprints": [],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": [],
+  "appVersion": "1.0.0"
+}
