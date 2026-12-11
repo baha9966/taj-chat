@@ -1,0 +1,137 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (default deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidMutedChatList(list) {
+      return list is list
+        && list.size() <= 100
+        && (list.size() == 0 || isValidId(list[0]))
+        && (list.size() <= 1 || isValidId(list[1]))
+        && (list.size() == 0 || isValidId(list[list.size() - 1]));
+    }
+
+    function isValidUserCloudSettings(data, userId) {
+      return data.keys().hasAll([
+        'ownerId',
+        'tajchatUserId',
+        'preferredLang',
+        'themeMode',
+        'appIconVariant',
+        'wallpaper',
+        'fontSize',
+        'showContactPhotoWatermark',
+        'mutedChatIds',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId',
+        'tajchatUserId',
+        'preferredLang',
+        'themeMode',
+        'appIconVariant',
+        'wallpaper',
+        'fontSize',
+        'showContactPhotoWatermark',
+        'mutedChatIds',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.ownerId is string
+      && data.ownerId == request.auth.uid
+      && data.ownerId == userId
+      && isValidId(data.ownerId)
+      && data.tajchatUserId is string
+      && isValidId(data.tajchatUserId)
+      && data.preferredLang is string
+      && data.preferredLang.size() >= 2
+      && data.preferredLang.size() <= 4
+      && data.preferredLang in ['ru', 'tj', 'en', 'zh']
+      && data.themeMode is string
+      && data.themeMode.size() >= 4
+      && data.themeMode.size() <= 8
+      && data.themeMode in ['dark', 'light']
+      && data.appIconVariant is string
+      && data.appIconVariant.size() >= 1
+      && data.appIconVariant.size() <= 16
+      && data.appIconVariant in ['default', '1', '2', '3', '4', '5', '6', '7']
+      && data.wallpaper is string
+      && data.wallpaper.size() >= 4
+      && data.wallpaper.size() <= 20
+      && data.wallpaper in ['default', 'aurora', 'midnight', 'emerald', 'warm']
+      && data.fontSize is string
+      && data.fontSize.size() >= 5
+      && data.fontSize.size() <= 10
+      && data.fontSize in ['small', 'medium', 'large']
+      && data.showContactPhotoWatermark is bool
+      && isValidMutedChatList(data.mutedChatIds)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId}/private/settings {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserCloudSettings(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && existing() != null
+        && existing().ownerId == request.auth.uid
+        && existing().ownerId == userId
+        && isValidUserCloudSettings(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'tajchatUserId',
+          'preferredLang',
+          'themeMode',
+          'appIconVariant',
+          'wallpaper',
+          'fontSize',
+          'showContactPhotoWatermark',
+          'mutedChatIds',
+          'updatedAt'
+        ]);
+      allow delete: if isOwner(userId)
+        && isValidId(userId)
+        && existing() != null
+        && existing().ownerId == request.auth.uid
+        && existing().ownerId == userId;
+    }
+  }
+}

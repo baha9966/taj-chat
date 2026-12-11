@@ -1,0 +1,94 @@
+{
+  "entities": {
+    "UserCloudSettings": {
+      "title": "UserCloudSettings",
+      "description": "Owner-isolated Taj Chat appearance, icon theme, language, and chat mute preferences synced to Firestore.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the settings owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tajchatUserId": {
+          "type": "string",
+          "description": "Linked Taj Chat user ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "preferredLang": {
+          "type": "string",
+          "description": "Selected Taj Chat UI language.",
+          "enum": ["ru", "tj", "en", "zh"],
+          "maxLength": 4
+        },
+        "themeMode": {
+          "type": "string",
+          "description": "UI color scheme.",
+          "enum": ["dark", "light"],
+          "maxLength": 8
+        },
+        "appIconVariant": {
+          "type": "string",
+          "description": "Selected Taj Chat app icon variant (#1-#7 or default).",
+          "enum": ["default", "1", "2", "3", "4", "5", "6", "7"],
+          "maxLength": 16
+        },
+        "wallpaper": {
+          "type": "string",
+          "description": "Chat background wallpaper preset.",
+          "enum": ["default", "aurora", "midnight", "emerald", "warm"],
+          "maxLength": 20
+        },
+        "fontSize": {
+          "type": "string",
+          "description": "Message text size preference.",
+          "enum": ["small", "medium", "large"],
+          "maxLength": 10
+        },
+        "showContactPhotoWatermark": {
+          "type": "boolean",
+          "description": "Whether to show subtle contact avatar watermark in chat background."
+        },
+        "mutedChatIds": {
+          "type": "array",
+          "description": "Bounded list (max 100) of muted chat IDs."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when cloud settings were first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when cloud settings were last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "tajchatUserId",
+        "preferredLang",
+        "themeMode",
+        "appIconVariant",
+        "wallpaper",
+        "fontSize",
+        "showContactPhotoWatermark",
+        "mutedChatIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/private/settings": {
+      "schema": {
+        "$ref": "#/entities/UserCloudSettings"
+      },
+      "description": "Private owner-only Taj Chat cloud preferences document."
+    }
+  }
+}
