@@ -1,0 +1,3 @@
+  // Register Service Worker & read initial deep-link query params
+  useEffect(() => {
+    const updateSw = registerSW({
