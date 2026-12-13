@@ -196,8 +196,72 @@ export class SmsRuProvider implements SmsProvider {
   }
 }
 
+export class TelegramGatewayProvider implements SmsProvider {
+  private readonly token: string;
+  private readonly senderUsername?: string;
+
+  constructor(params: { token: string; senderUsername?: string }) {
+    this.token = params.token;
+    this.senderUsername = params.senderUsername?.trim().replace(/^@+/, '') || undefined;
+  }
+
+  async sendCode(phone: string, code: string, _purpose: OtpPurpose): Promise<SmsSendResult> {
+    const payload: Record<string, unknown> = {
+      phone_number: phone,
+      code,
+      ttl: 300,
+    };
+    if (this.senderUsername) {
+      payload.sender_username = this.senderUsername;
+    }
+
+    const res = await fetch('https://gatewayapi.telegram.org/sendVerificationMessage', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(10_000),
+    });
+
+    if (!res.ok) {
+      throw new Error(`TELEGRAM_GATEWAY_HTTP_${res.status}`);
+    }
+    const json = (await res.json()) as { ok?: boolean; error?: string };
+    if (!json?.ok) {
+      throw new Error(`TELEGRAM_GATEWAY_ERR_${json?.error || 'UNKNOWN'}`);
+    }
+    return { deliveredExternally: true };
+  }
+}
+
+export class FallbackSmsProvider implements SmsProvider {
+  private readonly providers: Array<{ name: string; provider: SmsProvider }>;
+
+  constructor(providers: Array<{ name: string; provider: SmsProvider }>) {
+    this.providers = providers;
+  }
+
+  async sendCode(phone: string, code: string, purpose: OtpPurpose): Promise<SmsSendResult> {
+    let lastError: unknown = new Error('NO_SMS_PROVIDER');
+    for (const entry of this.providers) {
+      try {
+        return await entry.provider.sendCode(phone, code, purpose);
+      } catch (err) {
+        lastError = err;
+        console.warn(`[Taj Chat] SMS provider "${entry.name}" failed:`, err instanceof Error ? err.message : err);
+      }
+    }
+    throw lastError;
+  }
+}
+
 export function createSmsProviderFromEnv(): SmsProvider {
   const mode = (process.env.SMS_PROVIDER || '').trim().toLowerCase();
+
+  const telegramToken = process.env.TELEGRAM_GATEWAY_TOKEN?.trim() || '';
+  const hasTelegram = Boolean(telegramToken);
 
   const twilioSid = process.env.TWILIO_ACCOUNT_SID?.trim() || '';
   const twilioToken = process.env.TWILIO_AUTH_TOKEN?.trim() || '';
@@ -215,30 +279,64 @@ export function createSmsProviderFromEnv(): SmsProvider {
   if (mode === 'dev') {
     return new DevConsoleSmsProvider();
   }
-  if ((mode === 'twilio' || (!mode && hasTwilio)) && hasTwilio) {
-    console.info('[Taj Chat] SMS gateway configured: Twilio');
-    return new TwilioSmsProvider({
+
+  const makeTelegram = () =>
+    new TelegramGatewayProvider({
+      token: telegramToken,
+      senderUsername: process.env.TELEGRAM_GATEWAY_SENDER?.trim(),
+    });
+  const makeTwilio = () =>
+    new TwilioSmsProvider({
       accountSid: twilioSid,
       authToken: twilioToken,
       fromNumber: twilioFrom,
       messagingServiceSid: twilioService,
     });
-  }
-  if ((mode === 'eskiz' || (!mode && hasEskiz)) && hasEskiz) {
-    console.info('[Taj Chat] SMS gateway configured: Eskiz');
-    return new EskizSmsProvider({
+  const makeSmsRu = () =>
+    new SmsRuProvider({
+      apiId: smsRuId,
+      from: process.env.SMS_RU_FROM?.trim(),
+    });
+  const makeEskiz = () =>
+    new EskizSmsProvider({
       email: eskizEmail,
       password: eskizPassword,
       from: process.env.ESKIZ_FROM?.trim(),
       baseUrl: process.env.ESKIZ_API_URL?.trim(),
     });
+
+  if (mode === 'telegram' && hasTelegram) {
+    console.info('[Taj Chat] SMS/OTP gateway configured: Telegram Gateway');
+    return makeTelegram();
   }
-  if ((mode === 'smsru' || mode === 'sms.ru' || (!mode && hasSmsRu)) && hasSmsRu) {
+  if (mode === 'twilio' && hasTwilio) {
+    console.info('[Taj Chat] SMS gateway configured: Twilio');
+    return makeTwilio();
+  }
+  if ((mode === 'smsru' || mode === 'sms.ru') && hasSmsRu) {
     console.info('[Taj Chat] SMS gateway configured: SMS.ru');
-    return new SmsRuProvider({
-      apiId: smsRuId,
-      from: process.env.SMS_RU_FROM?.trim(),
-    });
+    return makeSmsRu();
+  }
+  if (mode === 'eskiz' && hasEskiz) {
+    console.info('[Taj Chat] SMS gateway configured: Eskiz');
+    return makeEskiz();
+  }
+
+  const autoChain: Array<{ name: string; provider: SmsProvider }> = [];
+  if (hasTelegram) autoChain.push({ name: 'telegram', provider: makeTelegram() });
+  if (hasTwilio) autoChain.push({ name: 'twilio', provider: makeTwilio() });
+  if (hasSmsRu) autoChain.push({ name: 'smsru', provider: makeSmsRu() });
+  if (hasEskiz) autoChain.push({ name: 'eskiz', provider: makeEskiz() });
+
+  if (autoChain.length === 1) {
+    console.info(`[Taj Chat] SMS/OTP gateway configured: ${autoChain[0].name}`);
+    return autoChain[0].provider;
+  }
+  if (autoChain.length > 1) {
+    console.info(
+      `[Taj Chat] SMS/OTP gateways configured (fallback chain): ${autoChain.map((p) => p.name).join(' -> ')}`,
+    );
+    return new FallbackSmsProvider(autoChain);
   }
 
   return new DevConsoleSmsProvider();
