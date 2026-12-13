@@ -1,0 +1,1 @@
+import { InstallAppModal } from './components/InstallAppModal';

@@ -1,0 +1,4 @@
+  installModalTitle: string;
+  installModalAndroidSteps: string;
+  installModalDesktopSteps: string;
+  installModalOpenInBrowserNote: string;
