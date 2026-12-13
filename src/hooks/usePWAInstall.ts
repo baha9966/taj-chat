@@ -22,53 +22,79 @@ function detectIOS(): boolean {
   return isClassicIOS || isIPadOS;
 }
 
+function detectAndroid(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /Android/i.test(navigator.userAgent || '');
+}
+
+let sharedDeferredPrompt: BeforeInstallPromptEvent | null = null;
+let sharedIsStandalone = detectStandalone();
+let listenersAttached = false;
+const subscribers = new Set<() => void>();
+
+function notifySubscribers(): void {
+  subscribers.forEach((cb) => cb());
+}
+
+function ensureGlobalListeners(): void {
+  if (listenersAttached || typeof window === 'undefined') return;
+  listenersAttached = true;
+
+  window.addEventListener('beforeinstallprompt', (e: Event) => {
+    e.preventDefault();
+    sharedDeferredPrompt = e as BeforeInstallPromptEvent;
+    notifySubscribers();
+  });
+
+  window.addEventListener('appinstalled', () => {
+    sharedDeferredPrompt = null;
+    sharedIsStandalone = true;
+    notifySubscribers();
+  });
+
+  const media = window.matchMedia('(display-mode: standalone)');
+  media.addEventListener('change', (e: MediaQueryListEvent) => {
+    if (e.matches) {
+      sharedIsStandalone = true;
+      notifySubscribers();
+    }
+  });
+}
+
+ensureGlobalListeners();
+
 export function usePWAInstall() {
-  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [isStandalone, setIsStandalone] = useState<boolean>(detectStandalone);
+  const [, setTick] = useState(0);
   const [isIOS] = useState<boolean>(detectIOS);
+  const [isAndroid] = useState<boolean>(detectAndroid);
 
   useEffect(() => {
-    const onBeforeInstall = (e: Event) => {
-      e.preventDefault();
-      setDeferredPrompt(e as BeforeInstallPromptEvent);
-    };
-
-    const onInstalled = () => {
-      setDeferredPrompt(null);
-      setIsStandalone(true);
-    };
-
-    const media = window.matchMedia('(display-mode: standalone)');
-    const onMediaChange = (e: MediaQueryListEvent) => {
-      if (e.matches) {
-        setIsStandalone(true);
-      }
-    };
-
-    window.addEventListener('beforeinstallprompt', onBeforeInstall);
-    window.addEventListener('appinstalled', onInstalled);
-    media.addEventListener('change', onMediaChange);
-
+    ensureGlobalListeners();
+    const forceUpdate = () => setTick((prev) => prev + 1);
+    subscribers.add(forceUpdate);
     return () => {
-      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
-      window.removeEventListener('appinstalled', onInstalled);
-      media.removeEventListener('change', onMediaChange);
+      subscribers.delete(forceUpdate);
     };
   }, []);
 
   const promptInstall = useCallback(async (): Promise<boolean> => {
-    if (!deferredPrompt) return false;
-    await deferredPrompt.prompt();
-    const choice = await deferredPrompt.userChoice;
-    setDeferredPrompt(null);
+    if (!sharedDeferredPrompt) return false;
+    await sharedDeferredPrompt.prompt();
+    const choice = await sharedDeferredPrompt.userChoice;
+    sharedDeferredPrompt = null;
+    if (choice.outcome === 'accepted') {
+      sharedIsStandalone = true;
+    }
+    notifySubscribers();
     return choice.outcome === 'accepted';
-  }, [deferredPrompt]);
+  }, []);
 
   return {
-    isStandalone,
+    isStandalone: sharedIsStandalone,
     isIOS,
-    canInstallNative: Boolean(deferredPrompt) && !isStandalone,
-    showIosGuide: isIOS && !isStandalone,
+    isAndroid,
+    canInstallNative: Boolean(sharedDeferredPrompt) && !sharedIsStandalone,
+    showIosGuide: isIOS && !sharedIsStandalone,
     promptInstall,
   };
 }

@@ -189,21 +189,21 @@ export function StoriesStrip({
 
   return (
     <>
-      <div className="px-3 py-2 border-b border-[var(--tc-border)] flex items-center gap-3 overflow-x-auto no-scrollbar">
+      <div className="px-2.5 py-1.5 border-b border-[var(--tc-border)] flex items-center gap-2.5 overflow-x-auto no-scrollbar">
         {/* Own Story Slot */}
-        <div className="flex flex-col items-center gap-1 shrink-0 w-14">
+        <div className="flex flex-col items-center gap-0.5 shrink-0 w-12">
           <div className="relative">
             <button
               type="button"
               onClick={() => (ownStories.length > 0 ? openViewer(currentUser.id) : setComposerOpen(true))}
-              className={`p-0.5 rounded-[18px] cursor-pointer tc-press ${
+              className={`p-0.5 rounded-[15px] cursor-pointer tc-press ${
                 ownStories.length > 0
                   ? 'tc-gradient-bg'
                   : 'border border-dashed border-[var(--tc-border-strong)]'
               }`}
               aria-label={t.myStoryLabel}
             >
-              <div className="p-0.5 rounded-[16px] bg-[var(--tc-surface)]">
+              <div className="p-0.5 rounded-[13px] bg-[var(--tc-surface)]">
                 <Avatar
                   name={currentUser.displayName}
                   imageUrl={currentUser.avatarUrl}
@@ -215,14 +215,14 @@ export function StoriesStrip({
             <button
               type="button"
               onClick={() => setComposerOpen(true)}
-              className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full tc-gradient-bg text-white border-2 border-[var(--tc-surface)] flex items-center justify-center cursor-pointer"
+              className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full tc-gradient-bg text-white border-[1.5px] border-[var(--tc-surface)] flex items-center justify-center cursor-pointer"
               aria-label={t.addStoryButton}
               title={t.addStoryButton}
             >
-              <Plus className="w-3 h-3" />
+              <Plus className="w-2.5 h-2.5" />
             </button>
           </div>
-          <span className="text-[11px] font-medium text-[var(--tc-text-muted)] truncate w-full text-center">
+          <span className="text-[10px] font-medium text-[var(--tc-text-muted)] truncate w-full text-center">
             {ownStories.length > 0 ? t.myStoryLabel : t.addStoryButton}
           </span>
         </div>
@@ -235,14 +235,14 @@ export function StoriesStrip({
               key={group.userId}
               type="button"
               onClick={() => openViewer(group.userId)}
-              className="flex flex-col items-center gap-1 shrink-0 w-14 cursor-pointer tc-press"
+              className="flex flex-col items-center gap-0.5 shrink-0 w-12 cursor-pointer tc-press"
             >
               <div
-                className={`p-0.5 rounded-[18px] ${
+                className={`p-0.5 rounded-[15px] ${
                   group.hasUnseen ? 'tc-gradient-bg' : 'bg-[var(--tc-border-strong)]'
                 }`}
               >
-                <div className="p-0.5 rounded-[16px] bg-[var(--tc-surface)]">
+                <div className="p-0.5 rounded-[13px] bg-[var(--tc-surface)]">
                   <Avatar
                     name={name}
                     imageUrl={group.author?.avatarUrl}
@@ -251,7 +251,7 @@ export function StoriesStrip({
                   />
                 </div>
               </div>
-              <span className="text-[11px] font-medium text-[var(--tc-text)] truncate w-full text-center">
+              <span className="text-[10px] font-medium text-[var(--tc-text)] truncate w-full text-center">
                 {name}
               </span>
             </button>

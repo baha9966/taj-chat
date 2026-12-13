@@ -1,4 +1,4 @@
-import { ArrowLeft, CheckCircle2, Eye, EyeOff, KeyRound, Lock, MessageSquareCode, Phone, User } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Download, Eye, EyeOff, KeyRound, Lock, MessageSquareCode, Phone, User } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ApiError,
@@ -8,9 +8,11 @@ import {
   requestPasswordResetCode,
   verifyPasswordResetCode,
 } from '../api/client';
+import { usePWAInstall } from '../hooks/usePWAInstall';
 import type { TranslationDict } from '../i18n/translations';
 import type { Language, SelfUser } from '../types';
 import { normalizePhone } from '../utils/phone';
+import { InstallAppModal } from './InstallAppModal';
 import { LegalDocsView, type LegalDocTab } from './LegalDocsView';
 import { TajChatLogo } from './TajChatLogo';
 
@@ -47,7 +49,17 @@ export function AuthScreen({ lang, onChangeLang, t, onAuthenticated }: AuthScree
   const [cooldownSec, setCooldownSec] = useState(0);
   const [devPreviewCode, setDevPreviewCode] = useState('');
   const [legalModalTab, setLegalModalTab] = useState<LegalDocTab | null>(null);
+  const [installModalOpen, setInstallModalOpen] = useState(false);
+  const { isStandalone, isIOS, isAndroid, canInstallNative, promptInstall } = usePWAInstall();
   const errorAlertRef = useRef<HTMLDivElement | null>(null);
+
+  async function handleDownloadAppClick() {
+    if (canInstallNative) {
+      const accepted = await promptInstall();
+      if (accepted) return;
+    }
+    setInstallModalOpen(true);
+  }
 
   useEffect(() => {
     if (errorMsg && errorAlertRef.current) {
@@ -264,21 +276,35 @@ export function AuthScreen({ lang, onChangeLang, t, onAuthenticated }: AuthScree
           </span>
         </div>
 
-        <div className="flex items-center gap-1 p-1 rounded-xl bg-[var(--tc-surface)] border border-[var(--tc-border)]">
-          {(['ru', 'tj', 'en', 'zh'] as const).map((code) => (
+        <div className="flex items-center gap-2">
+          {!isStandalone && (
             <button
-              key={code}
               type="button"
-              onClick={() => onChangeLang(code)}
-              className={`min-h-[36px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer tc-press ${
-                lang === code
-                  ? 'tc-gradient-bg text-white tc-shadow-glow'
-                  : 'text-[var(--tc-text-muted)] hover:text-[var(--tc-text)]'
-              }`}
+              onClick={() => void handleDownloadAppClick()}
+              className="min-h-[38px] px-3 rounded-xl bg-[var(--tc-surface)] border border-[var(--tc-border)] hover:border-[var(--tc-accent-cyan)] text-xs font-semibold text-[var(--tc-accent-cyan)] flex items-center gap-1.5 cursor-pointer tc-press shrink-0"
+              aria-label={t.installAppButton}
+              title={t.installAppButton}
             >
-              {code === 'zh' ? '中文' : code.toUpperCase()}
+              <Download className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline whitespace-nowrap">{t.installAppButton}</span>
             </button>
-          ))}
+          )}
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-[var(--tc-surface)] border border-[var(--tc-border)]">
+            {(['ru', 'tj', 'en', 'zh'] as const).map((code) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => onChangeLang(code)}
+                className={`min-h-[36px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer tc-press ${
+                  lang === code
+                    ? 'tc-gradient-bg text-white tc-shadow-glow'
+                    : 'text-[var(--tc-text-muted)] hover:text-[var(--tc-text)]'
+                }`}
+              >
+                {code === 'zh' ? '中文' : code.toUpperCase()}
+              </button>
+            ))}
+          </div>
         </div>
       </header>
 
@@ -764,6 +790,17 @@ export function AuthScreen({ lang, onChangeLang, t, onAuthenticated }: AuthScree
             </div>
           )}
           </div>
+
+          {!isStandalone && (
+            <button
+              type="button"
+              onClick={() => void handleDownloadAppClick()}
+              className="mt-3 w-full max-w-md lg:max-w-none mx-auto min-h-[44px] px-4 rounded-2xl bg-[var(--tc-surface)] border border-[var(--tc-border)] hover:border-[var(--tc-accent-cyan)] text-xs font-bold text-[var(--tc-accent-cyan)] flex items-center justify-center gap-2 cursor-pointer tc-press tc-shadow-card"
+            >
+              <Download className="w-4 h-4 shrink-0" />
+              <span>{t.installAppButton}</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -812,6 +849,15 @@ export function AuthScreen({ lang, onChangeLang, t, onAuthenticated }: AuthScree
           onClose={() => setLegalModalTab(null)}
         />
       )}
+      <InstallAppModal
+        open={installModalOpen}
+        onClose={() => setInstallModalOpen(false)}
+        t={t}
+        isIOS={isIOS}
+        isAndroid={isAndroid}
+        canInstallNative={canInstallNative}
+        onPromptInstall={promptInstall}
+      />
     </div>
   );
 }

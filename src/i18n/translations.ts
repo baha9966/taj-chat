@@ -251,6 +251,10 @@ export interface TranslationDict {
   installInstalledBadge: string;
   installIosHint: string;
   installIosSteps: string;
+  installModalTitle: string;
+  installModalAndroidSteps: string;
+  installModalDesktopSteps: string;
+  installModalOpenInBrowserNote: string;
   replyAction: string;
   replyingToLabel: string;
   replyPhotoLabel: string;
@@ -554,7 +558,9 @@ export interface TranslationDict {
   pwaUpdateTitle: string;
   pwaUpdateHint: string;
   pwaUpdateButton: string;
+  pwaUpdateAppAction: string;
   pwaCheckUpdateButton: string;
+  pwaCheckingUpdateNotice: string;
   pwaUpToDateNotice: string;
   pwaOfflineSendError: string;
   qrInviteTitle: string;
@@ -1031,13 +1037,20 @@ export const translations: Record<Language, TranslationDict> = {
       'Уведомления отключены в настройках браузера. Чтобы включить: нажмите на значок замка (или настроек) рядом с адресом сайта → «Разрешения» → «Уведомления» → «Разрешить», затем обновите страницу.',
     notifUnsupportedNote:
       'Push-уведомления недоступны в этом окружении (нужен защищённый адрес HTTPS и поддержка Service Worker).',
-    installSectionTitle: 'На экран Домой',
-    installSectionHint: 'Установите Taj Chat как приложение для быстрого запуска и push-уведомлений.',
-    installAppButton: 'Установить приложение',
+    installSectionTitle: 'Скачать приложение',
+    installSectionHint: 'Установите Taj Chat на телефон или компьютер для быстрого запуска и push-уведомлений.',
+    installAppButton: 'Скачать приложение',
     installInstalledBadge: 'Установлено',
     installIosHint: 'Нажмите «Поделиться», затем «На экран Домой»',
     installIosSteps:
       'На iPhone и iPad push-уведомления работают после добавления на экран Домой: откройте меню Safari («Поделиться» внизу экрана) и выберите «На экран «Домой»».',
+    installModalTitle: 'Скачать Taj Chat',
+    installModalAndroidSteps:
+      'Откройте меню браузера (⋮ в правом верхнем углу) и выберите «Установить приложение» или «Добавить на главный экран».',
+    installModalDesktopSteps:
+      'Нажмите значок установки в правой части адресной строки браузера или откройте меню (⋮) → «Установить Taj Chat».',
+    installModalOpenInBrowserNote:
+      'Если вы открыли сайт внутри Telegram или другого приложения, сначала откройте ссылку в Safari или Chrome.',
     replyAction: 'Ответить',
     replyingToLabel: 'Ответ на',
     replyPhotoLabel: 'Фотография',
@@ -1341,7 +1354,9 @@ export const translations: Record<Language, TranslationDict> = {
     pwaUpdateTitle: 'Доступна новая версия Taj Chat',
     pwaUpdateHint: 'Обновите приложение, чтобы получить новые функции и исправления.',
     pwaUpdateButton: 'Обновить',
+    pwaUpdateAppAction: 'Обновить приложение',
     pwaCheckUpdateButton: 'Проверить обновления',
+    pwaCheckingUpdateNotice: 'Проверка обновлений...',
     pwaUpToDateNotice: 'У вас установлена последняя версия приложения',
     pwaOfflineSendError: 'Нет сети. Подключитесь к интернету для отправки.',
     qrInviteTitle: 'QR-код и ссылка',
@@ -1816,13 +1831,20 @@ export const translations: Record<Language, TranslationDict> = {
       'Огоҳиҳо дар танзимоти браузер манъ шудаанд. Барои фаъолсозӣ: ба нишонаи қулф (ё танзимот) дар сатри суроғаи сомона пахш кунед → «Иҷозатҳо» → «Огоҳиҳо» → «Иҷозат додан», сипас саҳифаро навсозӣ кунед.',
     notifUnsupportedNote:
       'Push-огоҳиҳо дар ин муҳит дастрас нестанд (пайвасти амни HTTPS ва дастгирии Service Worker лозим аст).',
-    installSectionTitle: 'Ба экрани асосӣ',
-    installSectionHint: 'Taj Chat-ро ҳамчун барнома насб кунед, то зуд кушода шавад ва огоҳиҳо бигирад.',
-    installAppButton: 'Насб кардани барнома',
+    installSectionTitle: 'Зеркашии барнома',
+    installSectionHint: 'Taj Chat-ро ба телефон ё компютер насб кунед, то зуд кушода шавад ва огоҳиҳо бигирад.',
+    installAppButton: 'Скачать / Насб кардан',
     installInstalledBadge: 'Насб шудааст',
     installIosHint: 'Тугмаи «Мубодила»-ро пахш кунед, сипас «Ба экрани асосӣ»',
     installIosSteps:
       'Дар iPhone ва iPad push-огоҳиҳо пас аз илова кардан ба экрани асосӣ кор мекунанд: менюи Safari («Мубодила» дар поёни экран)-ро кушоед ва «Ба экрани асосӣ»-ро интихоб кунед.',
+    installModalTitle: 'Зеркашии Taj Chat',
+    installModalAndroidSteps:
+      'Менюи браузерро (⋮ дар кунҷи рости боло) кушоед ва «Насб кардани барнома» ё «Ба экрани асосӣ»-ро интихоб кунед.',
+    installModalDesktopSteps:
+      'Нишонаи насбро дар тарафи рости сатри суроға пахш кунед ё менюи (⋮) → «Насби Taj Chat»-ро интихоб кунед.',
+    installModalOpenInBrowserNote:
+      'Агар сомона дар дохили Telegram ё барномаи дигар кушода бошад, аввал онро дар Safari ё Chrome кушоед.',
     replyAction: 'Ҷавоб додан',
     replyingToLabel: 'Ҷавоб ба',
     replyPhotoLabel: 'Акс',
@@ -2126,7 +2148,9 @@ export const translations: Record<Language, TranslationDict> = {
     pwaUpdateTitle: 'Нусхаи нави Taj Chat дастрас аст',
     pwaUpdateHint: 'Барои гирифтани имкониятҳои нав барномаро навсозӣ кунед.',
     pwaUpdateButton: 'Навсозӣ',
+    pwaUpdateAppAction: 'Навсозии барнома',
     pwaCheckUpdateButton: 'Санҷиши навсозӣ',
+    pwaCheckingUpdateNotice: 'Санҷиши навсозӣ...',
     pwaUpToDateNotice: 'Нусхаи охирини барнома насб шудааст',
     pwaOfflineSendError: 'Интернет нест. Барои фиристодан ба шабака пайваст шавед.',
     qrInviteTitle: 'QR-рамз ва пайванд',
@@ -2601,13 +2625,20 @@ export const translations: Record<Language, TranslationDict> = {
       'Notifications are blocked in your browser. To enable: click the lock (or site settings) icon in the address bar → Permissions → Notifications → Allow, then reload the page.',
     notifUnsupportedNote:
       'Push notifications are unavailable here (requires HTTPS and Service Worker support).',
-    installSectionTitle: 'Add to Home Screen',
-    installSectionHint: 'Install Taj Chat as an app for instant launch and reliable notifications.',
-    installAppButton: 'Install app',
+    installSectionTitle: 'Download App',
+    installSectionHint: 'Install Taj Chat on your phone or computer for instant launch and reliable notifications.',
+    installAppButton: 'Download app',
     installInstalledBadge: 'Installed',
     installIosHint: 'Tap Share, then Add to Home Screen',
     installIosSteps:
       'On iPhone and iPad, push notifications work after adding the app to your Home Screen: open the Safari Share menu at the bottom and choose “Add to Home Screen”.',
+    installModalTitle: 'Download Taj Chat',
+    installModalAndroidSteps:
+      'Open the browser menu (⋮ at top-right) and tap “Install app” or “Add to Home screen”.',
+    installModalDesktopSteps:
+      'Click the install icon on the right side of the address bar or open browser menu (⋮) → “Install Taj Chat”.',
+    installModalOpenInBrowserNote:
+      'If opened inside Telegram or another in-app browser, open the page in Safari or Chrome first.',
     replyAction: 'Reply',
     replyingToLabel: 'Replying to',
     replyPhotoLabel: 'Photo',
@@ -2911,7 +2942,9 @@ export const translations: Record<Language, TranslationDict> = {
     pwaUpdateTitle: 'New version of Taj Chat is ready',
     pwaUpdateHint: 'Refresh now to apply the latest improvements.',
     pwaUpdateButton: 'Update',
+    pwaUpdateAppAction: 'Update app',
     pwaCheckUpdateButton: 'Check for updates',
+    pwaCheckingUpdateNotice: 'Checking for updates...',
     pwaUpToDateNotice: 'You are on the latest version',
     pwaOfflineSendError: 'You are offline. Reconnect to send messages.',
     qrInviteTitle: 'QR Code & Link',
@@ -3386,13 +3419,20 @@ export const translations: Record<Language, TranslationDict> = {
       '浏览器已禁止通知。开启方法：点击地址栏旁的锁形（或设置）图标 →「权限」→「通知」→「允许」，然后刷新页面。',
     notifUnsupportedNote:
       '当前环境不支持推送通知（需要安全的 HTTPS 地址和 Service Worker 支持）。',
-    installSectionTitle: '添加到主屏幕',
-    installSectionHint: '将 Taj Chat 安装为桌面应用，启动更快且通知更稳定。',
-    installAppButton: '安装应用',
+    installSectionTitle: '下载应用',
+    installSectionHint: '将 Taj Chat 安装到手机或电脑，启动更快且通知更稳定。',
+    installAppButton: '下载应用',
     installInstalledBadge: '已安装',
     installIosHint: '点击“分享”，然后选择“添加到主屏幕”',
     installIosSteps:
       '在 iPhone 和 iPad 上，需先将应用添加到主屏幕才能使用推送通知：点击底部的 Safari「分享」菜单，选择「添加到主屏幕」。',
+    installModalTitle: '下载 Taj Chat',
+    installModalAndroidSteps:
+      '打开浏览器右上角菜单 (⋮)，选择“安装应用”或“添加到主屏幕”。',
+    installModalDesktopSteps:
+      '点击浏览器地址栏右侧的安装图标，或打开菜单 (⋮) →「安装 Taj Chat」。',
+    installModalOpenInBrowserNote:
+      '如果是在 Telegram 等应用内浏览器打开，请先在 Safari 或 Chrome 中打开。',
     replyAction: '回复',
     replyingToLabel: '回复',
     replyPhotoLabel: '图片',
@@ -3696,7 +3736,9 @@ export const translations: Record<Language, TranslationDict> = {
     pwaUpdateTitle: 'Taj Chat 有新版本可用',
     pwaUpdateHint: '点击更新即可体验最新功能与优化。',
     pwaUpdateButton: '立即更新',
+    pwaUpdateAppAction: '更新应用',
     pwaCheckUpdateButton: '检查更新',
+    pwaCheckingUpdateNotice: '正在检查更新...',
     pwaUpToDateNotice: '当前已是最新版本',
     pwaOfflineSendError: '当前离线，请连接网络后再发送。',
     qrInviteTitle: '二维码与链接',

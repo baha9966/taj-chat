@@ -58,6 +58,7 @@ import {
 } from '../api/client';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import type { TranslationDict } from '../i18n/translations';
+import { InstallAppModal } from './InstallAppModal';
 import type {
   AppIconVariant,
   AppearanceSettings,
@@ -131,6 +132,8 @@ interface ProfileViewProps {
   onLockAppNow?: () => void;
   onApplyCloudSettings?: (settings: UserCloudSettings) => Promise<void>;
   onCheckForUpdate?: () => Promise<boolean>;
+  onApplyUpdate?: () => Promise<void>;
+  pwaUpdateAvailable?: boolean;
   onAccountDeleted?: () => void;
   onLogout: () => void;
 }
@@ -171,6 +174,8 @@ export function ProfileView({
   onLockAppNow,
   onApplyCloudSettings,
   onCheckForUpdate,
+  onApplyUpdate,
+  pwaUpdateAvailable = false,
   onAccountDeleted,
   onLogout,
 }: ProfileViewProps) {
@@ -292,8 +297,10 @@ export function ProfileView({
   const [soundPrefs, setSoundPrefs] = useState<LocalSoundPreferences>(getSoundPrefs);
   const [testNotifNotice, setTestNotifNotice] = useState(false);
   const [updateCheckStatus, setUpdateCheckStatus] = useState<'idle' | 'checking' | 'up-to-date'>('idle');
+  const [installModalOpen, setInstallModalOpen] = useState(false);
 
-  const { isStandalone, canInstallNative, showIosGuide, promptInstall } = usePWAInstall();
+  const { isStandalone, isIOS, isAndroid, canInstallNative, showIosGuide, promptInstall } =
+    usePWAInstall();
 
   useEffect(() => {
     const unsub = subscribeCloudAuth((fbUser) => {
@@ -2687,40 +2694,45 @@ export function ProfileView({
         </div>
 
         {/* PWA Home Screen & Updates Card */}
-        {(isStandalone || canInstallNative || showIosGuide || Boolean(onCheckForUpdate)) && (
-          <div className="rounded-[24px] bg-[var(--tc-surface)] border border-[var(--tc-border)] p-5 space-y-3 tc-shadow-card">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-2xl bg-[var(--tc-accent-cyan-soft)] text-[var(--tc-accent-cyan)] flex items-center justify-center shrink-0">
-                  <Smartphone className="w-5 h-5" />
+        <div className="rounded-[24px] bg-[var(--tc-surface)] border border-[var(--tc-border)] p-5 space-y-3 tc-shadow-card">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-2xl bg-[var(--tc-accent-cyan-soft)] text-[var(--tc-accent-cyan)] flex items-center justify-center shrink-0">
+                <Smartphone className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-semibold text-[var(--tc-text)] truncate">
+                  {t.installSectionTitle}
                 </div>
-                <div className="min-w-0">
-                  <div className="text-sm font-semibold text-[var(--tc-text)] truncate">
-                    {t.installSectionTitle}
-                  </div>
-                  <div className="text-xs text-[var(--tc-text-muted)] leading-relaxed">
-                    {t.installSectionHint}
-                  </div>
+                <div className="text-xs text-[var(--tc-text-muted)] leading-relaxed">
+                  {t.installSectionHint}
                 </div>
               </div>
-              {isStandalone && (
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>{t.installInstalledBadge}</span>
-                </span>
-              )}
             </div>
-
-            {canInstallNative && (
-              <button
-                type="button"
-                onClick={() => void promptInstall()}
-                className="w-full min-h-[44px] rounded-2xl tc-gradient-bg tc-shadow-glow text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer tc-press"
-              >
-                <Download className="w-4 h-4" />
-                <span>{t.installAppButton}</span>
-              </button>
+            {isStandalone && (
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">
+                <CheckCircle2 className="w-4 h-4" />
+                <span>{t.installInstalledBadge}</span>
+              </span>
             )}
+          </div>
+
+          {!isStandalone && (
+            <button
+              type="button"
+              onClick={async () => {
+                if (canInstallNative) {
+                  const accepted = await promptInstall();
+                  if (accepted) return;
+                }
+                setInstallModalOpen(true);
+              }}
+              className="w-full min-h-[44px] rounded-2xl tc-gradient-bg tc-shadow-glow text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer tc-press"
+            >
+              <Download className="w-4 h-4" />
+              <span>{t.installAppButton}</span>
+            </button>
+          )}
 
             {showIosGuide && (
               <div className="rounded-2xl tc-gradient-soft border border-[var(--tc-border-strong)] p-3.5 flex items-start gap-3">
@@ -2734,27 +2746,51 @@ export function ProfileView({
               </div>
             )}
 
-            {onCheckForUpdate && (
+            {(onCheckForUpdate || onApplyUpdate) && (
               <div className="space-y-2">
-                <button
-                  type="button"
-                  disabled={updateCheckStatus === 'checking'}
-                  onClick={async () => {
-                    setUpdateCheckStatus('checking');
-                    try {
-                      const found = await onCheckForUpdate();
-                      setUpdateCheckStatus(found ? 'idle' : 'up-to-date');
-                    } catch {
-                      setUpdateCheckStatus('up-to-date');
-                    }
-                  }}
-                  className="w-full min-h-[42px] px-4 rounded-2xl bg-[var(--tc-surface-2)] border border-[var(--tc-border)] hover:border-[var(--tc-accent-cyan)] text-xs font-semibold text-[var(--tc-text)] flex items-center justify-center gap-2 cursor-pointer tc-press disabled:opacity-60"
-                >
-                  <RefreshCw
-                    className={`w-4 h-4 shrink-0 ${updateCheckStatus === 'checking' ? 'animate-spin' : ''}`}
-                  />
-                  <span>{t.pwaCheckUpdateButton}</span>
-                </button>
+                {pwaUpdateAvailable && onApplyUpdate && (
+                  <button
+                    type="button"
+                    onClick={() => void onApplyUpdate()}
+                    className="w-full min-h-[42px] px-4 rounded-2xl tc-gradient-bg tc-shadow-glow text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer tc-press"
+                  >
+                    <RefreshCw className="w-4 h-4 shrink-0" />
+                    <span>{t.pwaUpdateAppAction}</span>
+                  </button>
+                )}
+                {onCheckForUpdate && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={updateCheckStatus === 'checking'}
+                      onClick={async () => {
+                        setUpdateCheckStatus('checking');
+                        try {
+                          const found = await onCheckForUpdate();
+                          setUpdateCheckStatus(found ? 'idle' : 'up-to-date');
+                        } catch {
+                          setUpdateCheckStatus('up-to-date');
+                        }
+                      }}
+                      className="flex-1 min-h-[42px] px-4 rounded-2xl bg-[var(--tc-surface-2)] border border-[var(--tc-border)] hover:border-[var(--tc-accent-cyan)] text-xs font-semibold text-[var(--tc-text)] flex items-center justify-center gap-2 cursor-pointer tc-press disabled:opacity-60"
+                    >
+                      <RefreshCw
+                        className={`w-4 h-4 shrink-0 ${updateCheckStatus === 'checking' ? 'animate-spin' : ''}`}
+                      />
+                      <span>{t.pwaCheckUpdateButton}</span>
+                    </button>
+                    {!pwaUpdateAvailable && onApplyUpdate && (
+                      <button
+                        type="button"
+                        onClick={() => void onApplyUpdate()}
+                        className="min-h-[42px] px-3.5 rounded-2xl tc-gradient-soft border border-[var(--tc-border-strong)] text-xs font-bold text-[var(--tc-accent-cyan)] flex items-center justify-center gap-1.5 cursor-pointer tc-press shrink-0"
+                        title={t.pwaUpdateAppAction}
+                      >
+                        <span>{t.pwaUpdateButton}</span>
+                      </button>
+                    )}
+                  </div>
+                )}
                 {updateCheckStatus === 'up-to-date' && (
                   <div className="text-[11px] text-center text-emerald-600 dark:text-emerald-400 font-medium">
                     {t.pwaUpToDateNotice}
@@ -2763,7 +2799,6 @@ export function ProfileView({
               </div>
             )}
           </div>
-        )}
 
         {/* Google Cloud Sync Card */}
         <div className="rounded-[24px] bg-[var(--tc-surface)] border border-[var(--tc-border)] p-5 space-y-3.5 tc-shadow-card">
@@ -3040,6 +3075,16 @@ export function ProfileView({
         displayName={user.displayName}
         t={t}
         onClose={() => setMyQrOpen(false)}
+      />
+
+      <InstallAppModal
+        open={installModalOpen}
+        onClose={() => setInstallModalOpen(false)}
+        t={t}
+        isIOS={isIOS}
+        isAndroid={isAndroid}
+        canInstallNative={canInstallNative}
+        onPromptInstall={promptInstall}
       />
     </div>
   );

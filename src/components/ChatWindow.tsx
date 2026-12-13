@@ -671,7 +671,6 @@ export function ChatWindow({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const cursorSelectionRef = useRef<{ start: number; end: number }>({ start: 0, end: 0 });
   const composerPickerRef = useRef<HTMLDivElement | null>(null);
-  const emojiToggleBtnRef = useRef<HTMLButtonElement | null>(null);
   const reactionBarRef = useRef<HTMLDivElement | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
   const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
@@ -999,8 +998,7 @@ export function ChatWindow({
       if (
         emojiPickerOpen &&
         composerPickerRef.current &&
-        !composerPickerRef.current.contains(target) &&
-        (!emojiToggleBtnRef.current || !emojiToggleBtnRef.current.contains(target))
+        !composerPickerRef.current.contains(target)
       ) {
         setEmojiPickerOpen(false);
       }
@@ -2700,21 +2698,21 @@ export function ChatWindow({
   return (
     <div key={chat.id} className="flex flex-col h-full bg-[var(--tc-bg)] relative tc-screen-enter">
       {/* Top Chat Header */}
-      <header className="h-16 shrink-0 px-2 sm:px-4 border-b border-[var(--tc-border)] bg-[var(--tc-surface)]/95 backdrop-blur-md flex items-center justify-between gap-2 z-20">
-        <div className="flex items-center gap-2 min-w-0 flex-1">
+      <header className="h-[52px] shrink-0 px-1.5 sm:px-3 border-b border-[var(--tc-border)] bg-[var(--tc-surface)]/95 backdrop-blur-md flex items-center justify-between gap-1.5 z-20">
+        <div className="flex items-center gap-1 min-w-0 flex-1">
           <button
             type="button"
             onClick={onBackMobile}
-            className="md:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-[var(--tc-text-muted)] hover:text-[var(--tc-text)] hover:bg-[var(--tc-surface-2)] shrink-0 cursor-pointer tc-press"
+            className="md:hidden w-8 h-8 flex items-center justify-center rounded-full text-[var(--tc-text-muted)] hover:text-[var(--tc-text)] hover:bg-[var(--tc-surface-2)] shrink-0 cursor-pointer tc-press"
             aria-label="Back"
           >
-            <ArrowLeft className="w-5 h-5" />
+            <ArrowLeft className="w-[18px] h-[18px]" />
           </button>
 
           <button
             type="button"
             onClick={() => setShowInfo((prev) => !prev)}
-            className="flex items-center gap-3 min-w-0 flex-1 text-left py-1 px-1.5 rounded-2xl hover:bg-[var(--tc-surface-2)] transition-colors cursor-pointer"
+            className="flex items-center gap-2.5 min-w-0 flex-1 text-left py-0.5 px-1 rounded-xl hover:bg-[var(--tc-surface-2)] transition-colors cursor-pointer"
           >
             <Avatar
               name={title}
@@ -2726,37 +2724,37 @@ export function ChatWindow({
               isGroup={chat.type === 'group' || chat.type === 'channel'}
             />
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 min-w-0">
+              <div className="flex items-center gap-1 min-w-0">
                 {chat.type === 'channel' && (
-                  <Megaphone className="w-3.5 h-3.5 text-[var(--tc-accent-cyan)] shrink-0" />
+                  <Megaphone className="w-3 h-3 text-[var(--tc-accent-cyan)] shrink-0" />
                 )}
-                <span className="font-display text-[15px] font-bold tracking-tight text-[var(--tc-text)] truncate">{title}</span>
+                <span className="font-display text-[14px] font-semibold tracking-tight text-[var(--tc-text)] truncate">{title}</span>
                 {peer?.hasBusinessProfile && (
-                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md tc-gradient-soft border border-[var(--tc-border-strong)] text-[10px] font-bold text-[var(--tc-accent-cyan)] shrink-0">
+                  <span className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded-md tc-gradient-soft border border-[var(--tc-border-strong)] text-[9.5px] font-bold text-[var(--tc-accent-cyan)] shrink-0">
                     <Briefcase className="w-2.5 h-2.5" />
                     <span className="hidden sm:inline">{t.businessBadge}</span>
                   </span>
                 )}
                 {isChatLocked && (
                   <Lock
-                    className="w-3.5 h-3.5 text-amber-500 shrink-0"
+                    className="w-3 h-3 text-amber-500 shrink-0"
                     aria-label={t.folderLocked}
                   />
                 )}
                 {isChatMuted && (
                   <BellOff
-                    className="w-3.5 h-3.5 text-[var(--tc-text-subtle)] shrink-0"
+                    className="w-3 h-3 text-[var(--tc-text-subtle)] shrink-0"
                     aria-label={t.chatMutedBadge}
                   />
                 )}
                 {(chat.disappearingTimerSec || 0) > 0 && (
                   <Clock
-                    className="w-3.5 h-3.5 text-[var(--tc-accent-cyan)] shrink-0"
+                    className="w-3 h-3 text-[var(--tc-accent-cyan)] shrink-0"
                     aria-label={t.disappearingTitle}
                   />
                 )}
               </div>
-              <div className="text-xs truncate">
+              <div className="text-[11px] truncate">
                 {isPeerBlocked && peer ? (
                   <span className="text-rose-500 font-semibold">{t.blockedContactStatus}</span>
                 ) : typingState.isTyping ? (
@@ -2775,26 +2773,26 @@ export function ChatWindow({
           </button>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-0.5 shrink-0">
           {chat.type === 'direct' && peer && !isPeerBlocked && (
             <>
               <button
                 type="button"
                 onClick={() => onStartCall(chat.id, peer, 'audio')}
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-[var(--tc-accent-cyan)] hover:bg-[var(--tc-accent-cyan-soft)] transition-colors cursor-pointer tc-press"
+                className="w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-full text-[var(--tc-accent-cyan)] hover:bg-[var(--tc-accent-cyan-soft)] transition-colors cursor-pointer tc-press"
                 aria-label={t.callVoiceButton}
                 title={t.callVoiceButton}
               >
-                <Phone className="w-5 h-5" />
+                <Phone className="w-4 h-4" />
               </button>
               <button
                 type="button"
                 onClick={() => onStartCall(chat.id, peer, 'video')}
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-sky-600 dark:text-sky-400 hover:bg-sky-500/12 transition-colors cursor-pointer tc-press"
+                className="w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-full text-sky-600 dark:text-sky-400 hover:bg-sky-500/12 transition-colors cursor-pointer tc-press"
                 aria-label={t.callVideoButton}
                 title={t.callVideoButton}
               >
-                <Video className="w-5 h-5" />
+                <Video className="w-4 h-4" />
               </button>
             </>
           )}
@@ -2804,20 +2802,20 @@ export function ChatWindow({
               <button
                 type="button"
                 onClick={() => onStartGroupCall(chat.id, 'audio')}
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-[var(--tc-accent-cyan)] hover:bg-[var(--tc-accent-cyan-soft)] transition-colors cursor-pointer tc-press"
+                className="w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-full text-[var(--tc-accent-cyan)] hover:bg-[var(--tc-accent-cyan-soft)] transition-colors cursor-pointer tc-press"
                 aria-label={t.groupCallVoiceButton}
                 title={t.groupCallVoiceButton}
               >
-                <Phone className="w-5 h-5" />
+                <Phone className="w-4 h-4" />
               </button>
               <button
                 type="button"
                 onClick={() => onStartGroupCall(chat.id, 'video')}
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-sky-600 dark:text-sky-400 hover:bg-sky-500/12 transition-colors cursor-pointer tc-press"
+                className="w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-full text-sky-600 dark:text-sky-400 hover:bg-sky-500/12 transition-colors cursor-pointer tc-press"
                 aria-label={t.groupCallVideoButton}
                 title={t.groupCallVideoButton}
               >
-                <Video className="w-5 h-5" />
+                <Video className="w-4 h-4" />
               </button>
             </>
           )}
@@ -2829,7 +2827,7 @@ export function ChatWindow({
               setShowInfo(false);
               setShowTranslateBar(false);
             }}
-            className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full transition-colors shrink-0 cursor-pointer tc-press ${
+            className={`w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-full transition-colors shrink-0 cursor-pointer tc-press ${
               chatSearchOpen
                 ? 'tc-gradient-bg text-white tc-shadow-glow'
                 : 'text-[var(--tc-text-muted)] hover:text-[var(--tc-text)] hover:bg-[var(--tc-surface-2)]'
@@ -2837,17 +2835,17 @@ export function ChatWindow({
             aria-label={t.searchInChatLabel}
             title={t.searchInChatLabel}
           >
-            <Search className="w-5 h-5" />
+            <Search className="w-4 h-4" />
           </button>
 
           <button
             type="button"
             onClick={() => setSummaryModalOpen(true)}
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-[var(--tc-text-muted)] hover:text-[var(--tc-accent-cyan)] hover:bg-[var(--tc-accent-cyan-soft)] transition-colors shrink-0 cursor-pointer tc-press"
+            className="w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-full text-[var(--tc-text-muted)] hover:text-[var(--tc-accent-cyan)] hover:bg-[var(--tc-accent-cyan-soft)] transition-colors shrink-0 cursor-pointer tc-press"
             aria-label={t.aiSummaryButton}
             title={t.aiSummaryButton}
           >
-            <Sparkles className="w-5 h-5" />
+            <Sparkles className="w-4 h-4" />
           </button>
 
           <button
@@ -2856,7 +2854,7 @@ export function ChatWindow({
               setShowTranslateBar((prev) => !prev);
               setShowInfo(false);
             }}
-            className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full transition-colors shrink-0 cursor-pointer tc-press ${
+            className={`w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-full transition-colors shrink-0 cursor-pointer tc-press ${
               showTranslateBar
                 ? 'tc-gradient-bg text-white tc-shadow-glow'
                 : autoTranslateEnabled
@@ -2866,7 +2864,7 @@ export function ChatWindow({
             aria-label={t.translateBarTitle}
             title={t.translateBarTitle}
           >
-            <Languages className="w-5 h-5" />
+            <Languages className="w-4 h-4" />
           </button>
 
           <button
@@ -2875,14 +2873,14 @@ export function ChatWindow({
               setShowInfo((prev) => !prev);
               setShowTranslateBar(false);
             }}
-            className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full transition-colors shrink-0 cursor-pointer tc-press ${
+            className={`w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-full transition-colors shrink-0 cursor-pointer tc-press ${
               showInfo
                 ? 'tc-gradient-bg text-white tc-shadow-glow'
                 : 'text-[var(--tc-text-muted)] hover:text-[var(--tc-text)] hover:bg-[var(--tc-surface-2)]'
             }`}
             aria-label="Chat Info"
           >
-            <Info className="w-5 h-5" />
+            <Info className="w-4 h-4" />
           </button>
         </div>
       </header>
@@ -3535,8 +3533,8 @@ export function ChatWindow({
                       {isQuickBarOpen && (
                         <div
                           ref={reactionBarRef}
-                          className={`absolute z-30 flex flex-col gap-1 p-1.5 rounded-2xl bg-[var(--tc-surface-elevated)] border border-[var(--tc-border-strong)] tc-shadow-card ${
-                            index <= 1 ? 'top-full mt-1.5' : '-top-[94px]'
+                          className={`absolute z-30 flex flex-col gap-1 p-1 rounded-2xl bg-[var(--tc-surface-elevated)] border border-[var(--tc-border-strong)] tc-shadow-card ${
+                            index <= 1 ? 'top-full mt-1.5' : '-top-[86px]'
                           } ${isOwn ? 'right-0' : 'left-0'}`}
                         >
                           <div className="flex items-center gap-0.5">
@@ -3547,14 +3545,14 @@ export function ChatWindow({
                                   key={emoji}
                                   type="button"
                                   onClick={() => void handleToggleReaction(msg.id, emoji)}
-                                  className={`min-w-[36px] min-h-[36px] rounded-full text-xl leading-none flex items-center justify-center tc-press cursor-pointer ${
+                                  className={`min-w-[32px] min-h-[32px] rounded-full text-lg leading-none flex items-center justify-center tc-press cursor-pointer ${
                                     selected
                                       ? 'tc-gradient-bg text-white tc-shadow-glow'
                                       : 'hover:bg-[var(--tc-surface-2)]'
                                   }`}
                                   aria-label={emoji}
                                 >
-                                  <DigitalEmoji emoji={emoji} size={22} />
+                                  <DigitalEmoji emoji={emoji} size={19} />
                                 </button>
                               );
                             })}
@@ -3565,11 +3563,11 @@ export function ChatWindow({
                                 setEmojiPickerOpen(false);
                                 setReactionFullPickerMsgId(msg.id);
                               }}
-                              className="min-w-[36px] min-h-[36px] rounded-full bg-[var(--tc-surface-2)] hover:text-white hover:tc-gradient-bg text-[var(--tc-text-muted)] flex items-center justify-center transition-colors cursor-pointer tc-press"
+                              className="min-w-[32px] min-h-[32px] rounded-full bg-[var(--tc-surface-2)] hover:text-white hover:tc-gradient-bg text-[var(--tc-text-muted)] flex items-center justify-center transition-colors cursor-pointer tc-press"
                               aria-label={t.moreReactionsLabel}
                               title={t.moreReactionsLabel}
                             >
-                              <Plus className="w-4 h-4" />
+                              <Plus className="w-3.5 h-3.5" />
                             </button>
                           </div>
 
@@ -3577,9 +3575,9 @@ export function ChatWindow({
                             <button
                               type="button"
                               onClick={() => handleStartReply(msg)}
-                              className="px-2.5 min-h-[32px] rounded-xl hover:bg-[var(--tc-surface-2)] text-[11px] font-semibold text-[var(--tc-text)] flex items-center gap-1 cursor-pointer tc-press"
+                              className="px-2 min-h-[28px] rounded-lg hover:bg-[var(--tc-surface-2)] text-[10.5px] font-semibold text-[var(--tc-text)] flex items-center gap-1 cursor-pointer tc-press"
                             >
-                              <Reply className="w-3.5 h-3.5 text-[var(--tc-accent-cyan)]" />
+                              <Reply className="w-3 h-3 text-[var(--tc-accent-cyan)]" />
                               <span>{t.replyAction}</span>
                             </button>
 
@@ -3590,9 +3588,9 @@ export function ChatWindow({
                                   setReactionTargetMsgId(null);
                                   setForwardMsg(msg);
                                 }}
-                                className="px-2.5 min-h-[32px] rounded-xl hover:bg-[var(--tc-surface-2)] text-[11px] font-semibold text-[var(--tc-text)] flex items-center gap-1 cursor-pointer tc-press"
+                                className="px-2 min-h-[28px] rounded-lg hover:bg-[var(--tc-surface-2)] text-[10.5px] font-semibold text-[var(--tc-text)] flex items-center gap-1 cursor-pointer tc-press"
                               >
-                                <Forward className="w-3.5 h-3.5 text-[var(--tc-accent-cyan)]" />
+                                <Forward className="w-3 h-3 text-[var(--tc-accent-cyan)]" />
                                 <span>{t.forwardAction}</span>
                               </button>
                             )}
@@ -3600,7 +3598,7 @@ export function ChatWindow({
                             <button
                               type="button"
                               onClick={() => void handleToggleStarMessage(msg)}
-                              className="px-2.5 min-h-[32px] rounded-xl hover:bg-[var(--tc-surface-2)] text-[11px] font-semibold text-[var(--tc-text)] flex items-center gap-1 cursor-pointer tc-press"
+                              className="px-2 min-h-[28px] rounded-lg hover:bg-[var(--tc-surface-2)] text-[10.5px] font-semibold text-[var(--tc-text)] flex items-center gap-1 cursor-pointer tc-press"
                               title={
                                 msg.starredByUserIds?.includes(currentUser.id)
                                   ? t.unstarMessageAction
@@ -3608,7 +3606,7 @@ export function ChatWindow({
                               }
                             >
                               <Star
-                                className={`w-3.5 h-3.5 ${
+                                className={`w-3 h-3 ${
                                   msg.starredByUserIds?.includes(currentUser.id)
                                     ? 'text-amber-500 fill-amber-500'
                                     : 'text-[var(--tc-text-muted)]'
@@ -4415,11 +4413,11 @@ export function ChatWindow({
                           <button
                             type="button"
                             onClick={() => handleStartReply(msg)}
-                            className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--tc-text-subtle)] hover:text-[var(--tc-accent-cyan)] hover:bg-[var(--tc-surface-2)] transition-all cursor-pointer tc-press"
+                            className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--tc-text-subtle)] hover:text-[var(--tc-accent-cyan)] hover:bg-[var(--tc-surface-2)] transition-all cursor-pointer tc-press"
                             aria-label={t.replyAction}
                             title={t.replyAction}
                           >
-                            <Reply className="w-4 h-4" />
+                            <Reply className="w-3.5 h-3.5" />
                           </button>
                           <button
                             type="button"
@@ -4428,18 +4426,18 @@ export function ChatWindow({
                               setReactionFullPickerMsgId(null);
                               setReactionTargetMsgId((prev) => (prev === msg.id ? null : msg.id));
                             }}
-                            className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--tc-text-subtle)] hover:text-[var(--tc-accent-cyan)] hover:bg-[var(--tc-surface-2)] transition-all cursor-pointer tc-press"
+                            className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--tc-text-subtle)] hover:text-[var(--tc-accent-cyan)] hover:bg-[var(--tc-surface-2)] transition-all cursor-pointer tc-press"
                             aria-label={t.addReactionLabel}
                             title={t.addReactionLabel}
                           >
-                            <SmilePlus className="w-4 h-4" />
+                            <SmilePlus className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       </div>
 
                       {/* Micro Timestamp + Edited Badge + Delivery Status Below Bubble */}
                       <div
-                        className={`mt-1 px-1 flex items-center gap-1.5 text-[11px] font-mono-tabular ${
+                        className={`mt-1 px-1 flex items-center gap-1 text-[10.5px] font-mono-tabular ${
                           isOwn ? 'justify-end' : 'justify-start'
                         }`}
                       >
@@ -4455,22 +4453,22 @@ export function ChatWindow({
                           </button>
                         )}
                         {msg.editedAt && (
-                          <span className="font-sans text-[10.5px] italic text-[var(--tc-text-subtle)]">
+                          <span className="font-sans text-[10px] italic text-[var(--tc-text-subtle)]">
                             {t.editedBadge}
                           </span>
                         )}
                         {msg.expiresAt && (
                           <span
-                            className="inline-flex items-center gap-0.5 text-[10.5px] text-[var(--tc-accent-cyan)]"
+                            className="inline-flex items-center gap-0.5 text-[10px] text-[var(--tc-accent-cyan)]"
                             title={t.disappearingTitle}
                           >
-                            <Clock className="w-3 h-3 shrink-0" />
+                            <Clock className="w-2.5 h-2.5 shrink-0" />
                             <span>{formatExpiresRemaining(msg.expiresAt, t)}</span>
                           </span>
                         )}
                         {msg.starredByUserIds?.includes(currentUser.id) && (
                           <Star
-                            className="w-3 h-3 text-amber-500 fill-amber-500 shrink-0"
+                            className="w-2.5 h-2.5 text-amber-500 fill-amber-500 shrink-0"
                             aria-label={t.starredMessagesTitle}
                           />
                         )}
@@ -4479,7 +4477,7 @@ export function ChatWindow({
                         </span>
                         {isOwn && (
                           <span
-                            className={`inline-flex items-center gap-1 font-sans font-medium ${
+                            className={`inline-flex items-center gap-0.5 font-sans font-medium ${
                               isReadByOther
                                 ? 'text-[var(--tc-accent-cyan)]'
                                 : isDeliveredToOther
@@ -4489,17 +4487,17 @@ export function ChatWindow({
                           >
                             {isReadByOther ? (
                               <>
-                                <CheckCheck className="w-3.5 h-3.5 shrink-0" />
+                                <CheckCheck className="w-3 h-3 shrink-0" />
                                 <span className="whitespace-nowrap">{t.msgStatusRead}</span>
                               </>
                             ) : isDeliveredToOther ? (
                               <>
-                                <CheckCheck className="w-3.5 h-3.5 shrink-0" />
+                                <CheckCheck className="w-3 h-3 shrink-0" />
                                 <span className="whitespace-nowrap">{t.msgStatusDelivered}</span>
                               </>
                             ) : (
                               <>
-                                <Check className="w-3.5 h-3.5 shrink-0" />
+                                <Check className="w-3 h-3 shrink-0" />
                                 <span className="whitespace-nowrap">{t.msgStatusSent}</span>
                               </>
                             )}
@@ -4521,15 +4519,15 @@ export function ChatWindow({
                                 key={emoji}
                                 type="button"
                                 onClick={() => void handleToggleReaction(msg.id, emoji)}
-                                className={`min-h-[28px] px-2.5 py-0.5 rounded-full text-xs flex items-center gap-1 border transition-all cursor-pointer tc-press ${
+                                className={`min-h-[24px] px-2 py-0.5 rounded-full text-[11px] flex items-center gap-1 border transition-all cursor-pointer tc-press ${
                                   isMine
                                     ? 'tc-gradient-soft border-[var(--tc-border-strong)] text-[var(--tc-text)] font-semibold'
                                     : 'bg-[var(--tc-surface)] border-[var(--tc-border)] text-[var(--tc-text-muted)] hover:border-[var(--tc-border-strong)]'
                                 }`}
                               >
-                                <DigitalEmoji emoji={emoji} size={15} />
+                                <DigitalEmoji emoji={emoji} size={14} />
                                 {users.length > 1 && (
-                                  <span className="text-[11px] font-mono-tabular font-semibold">
+                                  <span className="text-[10.5px] font-mono-tabular font-semibold">
                                     {users.length}
                                   </span>
                                 )}
@@ -4771,12 +4769,12 @@ export function ChatWindow({
       )}
 
       {/* Bottom Composer */}
-      <footer className="relative shrink-0 border-t border-[var(--tc-border)] bg-[var(--tc-surface)]/95 backdrop-blur-md px-2.5 sm:px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
+      <footer className="relative shrink-0 border-t border-[var(--tc-border)] bg-[var(--tc-surface)]/95 backdrop-blur-md px-2 sm:px-3 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">
         {/* Attachment Menu Above Composer */}
         {attachMenuOpen && !isRecording && !isPeerBlocked && (
           <div
             ref={attachMenuRef}
-            className="absolute bottom-full left-2 sm:left-4 mb-2 z-30 w-64 rounded-[22px] bg-[var(--tc-surface-elevated)] border border-[var(--tc-border-strong)] tc-shadow-card p-1.5 space-y-1 tc-screen-enter"
+            className="absolute bottom-full left-2 sm:left-3 mb-2 z-30 w-[280px] sm:w-[304px] rounded-[20px] bg-[var(--tc-surface-elevated)] border border-[var(--tc-border-strong)] tc-shadow-card p-1.5 grid grid-cols-2 gap-1 tc-screen-enter"
           >
             <button
               type="button"
@@ -4784,10 +4782,10 @@ export function ChatWindow({
                 setAttachMenuOpen(false);
                 fileInputRef.current?.click();
               }}
-              className="w-full min-h-[44px] px-3 rounded-2xl hover:bg-[var(--tc-surface-2)] text-left flex items-center gap-3 text-sm font-semibold text-[var(--tc-text)] transition-colors cursor-pointer tc-press"
+              className="w-full min-h-[38px] px-2 rounded-xl hover:bg-[var(--tc-surface-2)] text-left flex items-center gap-2 text-xs font-semibold text-[var(--tc-text)] transition-colors cursor-pointer tc-press"
             >
-              <span className="w-8 h-8 rounded-xl bg-[var(--tc-accent-cyan)]/15 text-[var(--tc-accent-cyan)] flex items-center justify-center shrink-0">
-                <ImagePlus className="w-4 h-4" />
+              <span className="w-7 h-7 rounded-lg bg-[var(--tc-accent-cyan)]/15 text-[var(--tc-accent-cyan)] flex items-center justify-center shrink-0">
+                <ImagePlus className="w-3.5 h-3.5" />
               </span>
               <span className="truncate">{t.sendPhoto}</span>
             </button>
@@ -4798,21 +4796,51 @@ export function ChatWindow({
                 setAttachMenuOpen(false);
                 rawFileInputRef.current?.click();
               }}
-              className="w-full min-h-[44px] px-3 rounded-2xl hover:bg-[var(--tc-surface-2)] text-left flex items-center gap-3 text-sm font-semibold text-[var(--tc-text)] transition-colors cursor-pointer tc-press"
+              className="w-full min-h-[38px] px-2 rounded-xl hover:bg-[var(--tc-surface-2)] text-left flex items-center gap-2 text-xs font-semibold text-[var(--tc-text)] transition-colors cursor-pointer tc-press"
             >
-              <span className="w-8 h-8 rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
-                <FileImage className="w-4 h-4" />
+              <span className="w-7 h-7 rounded-lg bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                <FileImage className="w-3.5 h-3.5" />
               </span>
               <span className="truncate">{t.sendAsFileAction}</span>
             </button>
 
             <button
               type="button"
-              onClick={handleRequestGeolocation}
-              className="w-full min-h-[44px] px-3 rounded-2xl hover:bg-[var(--tc-surface-2)] text-left flex items-center gap-3 text-sm font-semibold text-[var(--tc-text)] transition-colors cursor-pointer tc-press"
+              onClick={() => {
+                setAttachMenuOpen(false);
+                setReactionTargetMsgId(null);
+                setReactionFullPickerMsgId(null);
+                setEmojiPickerOpen(true);
+              }}
+              className="w-full min-h-[38px] px-2 rounded-xl hover:bg-[var(--tc-surface-2)] text-left flex items-center gap-2 text-xs font-semibold text-[var(--tc-text)] transition-colors cursor-pointer tc-press"
             >
-              <span className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
-                <MapPin className="w-4 h-4" />
+              <span className="w-7 h-7 rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0">
+                <Smile className="w-3.5 h-3.5" />
+              </span>
+              <span className="truncate">{t.emojiButtonLabel}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setAttachMenuOpen(false);
+                setScheduleModalOpen(true);
+              }}
+              className="w-full min-h-[38px] px-2 rounded-xl hover:bg-[var(--tc-surface-2)] text-left flex items-center gap-2 text-xs font-semibold text-[var(--tc-text)] transition-colors cursor-pointer tc-press"
+            >
+              <span className="w-7 h-7 rounded-lg bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                <CalendarClock className="w-3.5 h-3.5" />
+              </span>
+              <span className="truncate">{t.scheduleSendButton}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleRequestGeolocation}
+              className="w-full min-h-[38px] px-2 rounded-xl hover:bg-[var(--tc-surface-2)] text-left flex items-center gap-2 text-xs font-semibold text-[var(--tc-text)] transition-colors cursor-pointer tc-press"
+            >
+              <span className="w-7 h-7 rounded-lg bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
+                <MapPin className="w-3.5 h-3.5" />
               </span>
               <span className="truncate">{t.geolocationAction}</span>
             </button>
@@ -4824,10 +4852,10 @@ export function ChatWindow({
                 setContactPickerQuery('');
                 setContactPickerOpen(true);
               }}
-              className="w-full min-h-[44px] px-3 rounded-2xl hover:bg-[var(--tc-surface-2)] text-left flex items-center gap-3 text-sm font-semibold text-[var(--tc-text)] transition-colors cursor-pointer tc-press"
+              className="w-full min-h-[38px] px-2 rounded-xl hover:bg-[var(--tc-surface-2)] text-left flex items-center gap-2 text-xs font-semibold text-[var(--tc-text)] transition-colors cursor-pointer tc-press"
             >
-              <span className="w-8 h-8 rounded-xl bg-sky-500/15 text-sky-500 flex items-center justify-center shrink-0">
-                <Contact2 className="w-4 h-4" />
+              <span className="w-7 h-7 rounded-lg bg-sky-500/15 text-sky-500 flex items-center justify-center shrink-0">
+                <Contact2 className="w-3.5 h-3.5" />
               </span>
               <span className="truncate">{t.contactCardAction}</span>
             </button>
@@ -4838,10 +4866,10 @@ export function ChatWindow({
                 setAttachMenuOpen(false);
                 setPollModalOpen(true);
               }}
-              className="w-full min-h-[44px] px-3 rounded-2xl hover:bg-[var(--tc-surface-2)] text-left flex items-center gap-3 text-sm font-semibold text-[var(--tc-text)] transition-colors cursor-pointer tc-press"
+              className="w-full min-h-[38px] px-2 rounded-xl hover:bg-[var(--tc-surface-2)] text-left flex items-center gap-2 text-xs font-semibold text-[var(--tc-text)] transition-colors cursor-pointer tc-press"
             >
-              <span className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center shrink-0">
-                <BarChart3 className="w-4 h-4" />
+              <span className="w-7 h-7 rounded-lg bg-amber-500/15 text-amber-500 flex items-center justify-center shrink-0">
+                <BarChart3 className="w-3.5 h-3.5" />
               </span>
               <span className="truncate">{t.pollAction}</span>
             </button>
@@ -4852,10 +4880,10 @@ export function ChatWindow({
                 setAttachMenuOpen(false);
                 setStickerCreatorOpen(true);
               }}
-              className="w-full min-h-[44px] px-3 rounded-2xl hover:bg-[var(--tc-surface-2)] text-left flex items-center gap-3 text-sm font-semibold text-[var(--tc-text)] transition-colors cursor-pointer tc-press"
+              className="w-full min-h-[38px] px-2 rounded-xl hover:bg-[var(--tc-surface-2)] text-left flex items-center gap-2 text-xs font-semibold text-[var(--tc-text)] transition-colors cursor-pointer tc-press"
             >
-              <span className="w-8 h-8 rounded-xl bg-rose-500/12 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
-                <Sparkles className="w-4 h-4" />
+              <span className="w-7 h-7 rounded-lg bg-rose-500/12 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                <Sparkles className="w-3.5 h-3.5" />
               </span>
               <span className="truncate">{t.createStickerButton}</span>
             </button>
@@ -4972,6 +5000,7 @@ export function ChatWindow({
                 setStickerCreatorOpen(true);
               }}
               onDeleteCustomSticker={(sid) => void handleDeleteCustomSticker(sid)}
+              onClose={() => setEmojiPickerOpen(false)}
             />
           </div>
         )}
@@ -5104,7 +5133,7 @@ export function ChatWindow({
               </div>
             )}
 
-            <form onSubmit={handleSendText} className="flex items-end gap-1 sm:gap-2">
+            <form onSubmit={handleSendText} className="flex items-end gap-1.5">
               <input
                 ref={fileInputRef}
                 type="file"
@@ -5128,7 +5157,7 @@ export function ChatWindow({
                   setReactionFullPickerMsgId(null);
                   setAttachMenuOpen((prev) => !prev);
                 }}
-                className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full shrink-0 transition-all cursor-pointer tc-press ${
+                className={`w-9 h-9 flex items-center justify-center rounded-full shrink-0 transition-all cursor-pointer tc-press ${
                   attachMenuOpen
                     ? 'tc-gradient-bg text-white tc-shadow-glow'
                     : 'text-[var(--tc-text-muted)] hover:text-[var(--tc-accent-cyan)] hover:bg-[var(--tc-surface-2)]'
@@ -5137,27 +5166,7 @@ export function ChatWindow({
                 aria-expanded={attachMenuOpen}
                 title={t.attachMenuLabel}
               >
-                <Paperclip className="w-5 h-5" />
-              </button>
-
-              <button
-                ref={emojiToggleBtnRef}
-                type="button"
-                onClick={() => {
-                  setAttachMenuOpen(false);
-                  setReactionTargetMsgId(null);
-                  setReactionFullPickerMsgId(null);
-                  setEmojiPickerOpen((prev) => !prev);
-                }}
-                className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full shrink-0 transition-all cursor-pointer tc-press ${
-                  emojiPickerOpen
-                    ? 'tc-gradient-bg text-white tc-shadow-glow'
-                    : 'text-[var(--tc-text-muted)] hover:text-[var(--tc-accent-cyan)] hover:bg-[var(--tc-surface-2)]'
-                }`}
-                aria-label={t.emojiButtonLabel}
-                title={t.emojiButtonLabel}
-              >
-                <Smile className="w-5 h-5" />
+                <Paperclip className="w-[18px] h-[18px]" />
               </button>
 
               <textarea
@@ -5170,27 +5179,17 @@ export function ChatWindow({
                 onSelect={syncCursorSelection}
                 onKeyDown={handleKeyDown}
                 placeholder={t.messagePlaceholder}
-                className="flex-1 min-w-0 min-h-[44px] max-h-32 py-2.5 px-4 rounded-3xl bg-[var(--tc-input)] border border-[var(--tc-border)] text-sm text-[var(--tc-text)] placeholder:text-[var(--tc-text-subtle)] focus:outline-none focus:border-[var(--tc-accent-cyan)] focus:ring-2 focus:ring-[var(--tc-accent-cyan-soft)] resize-none transition-colors"
+                className="flex-1 min-w-0 min-h-[38px] max-h-32 py-2 px-3.5 rounded-3xl bg-[var(--tc-input)] border border-[var(--tc-border)] text-[13.5px] text-[var(--tc-text)] placeholder:text-[var(--tc-text-subtle)] focus:outline-none focus:border-[var(--tc-accent-cyan)] focus:ring-2 focus:ring-[var(--tc-accent-cyan-soft)] resize-none transition-colors"
               />
-
-              <button
-                type="button"
-                onClick={() => setScheduleModalOpen(true)}
-                className="min-w-[40px] min-h-[44px] flex items-center justify-center rounded-full text-[var(--tc-text-muted)] hover:text-[var(--tc-accent-cyan)] hover:bg-[var(--tc-surface-2)] shrink-0 transition-colors cursor-pointer tc-press"
-                aria-label={t.scheduleSendButton}
-                title={t.scheduleSendButton}
-              >
-                <CalendarClock className="w-5 h-5" />
-              </button>
 
               {text.trim().length > 0 || editingMsg ? (
                 <button
                   type="submit"
                   disabled={sending || !text.trim()}
-                  className="w-11 h-11 rounded-full tc-gradient-bg tc-shadow-glow tc-press disabled:opacity-50 text-white flex items-center justify-center shrink-0 cursor-pointer"
+                  className="w-9 h-9 rounded-full tc-gradient-bg tc-shadow-glow tc-press disabled:opacity-50 text-white flex items-center justify-center shrink-0 cursor-pointer"
                   aria-label={editingMsg ? t.saveEditButton : t.sendButton}
                 >
-                  {editingMsg ? <Check className="w-5 h-5" /> : <Send className="w-4 h-4" />}
+                  {editingMsg ? <Check className="w-4 h-4" /> : <Send className="w-4 h-4" />}
                 </button>
               ) : (
                 <div className="flex items-center gap-1 shrink-0">
@@ -5198,21 +5197,21 @@ export function ChatWindow({
                     type="button"
                     onClick={() => void startVideoNoteRecording()}
                     disabled={sending}
-                    className="w-11 h-11 rounded-full tc-gradient-soft border border-[var(--tc-border-strong)] hover:tc-gradient-bg text-[var(--tc-accent-cyan)] hover:text-white flex items-center justify-center shrink-0 transition-all cursor-pointer tc-press"
+                    className="w-9 h-9 rounded-full tc-gradient-soft border border-[var(--tc-border-strong)] hover:tc-gradient-bg text-[var(--tc-accent-cyan)] hover:text-white flex items-center justify-center shrink-0 transition-all cursor-pointer tc-press"
                     aria-label={t.recordVideoNote}
                     title={t.recordVideoNote}
                   >
-                    <Video className="w-5 h-5" />
+                    <Video className="w-4 h-4" />
                   </button>
                   <button
                     type="button"
                     onClick={startVoiceRecording}
                     disabled={sending}
-                    className="w-11 h-11 rounded-full tc-gradient-soft border border-[var(--tc-border-strong)] hover:tc-gradient-bg text-[var(--tc-accent-cyan)] hover:text-white flex items-center justify-center shrink-0 transition-all cursor-pointer tc-press"
+                    className="w-9 h-9 rounded-full tc-gradient-soft border border-[var(--tc-border-strong)] hover:tc-gradient-bg text-[var(--tc-accent-cyan)] hover:text-white flex items-center justify-center shrink-0 transition-all cursor-pointer tc-press"
                     aria-label={t.recordVoice}
                     title={t.recordVoice}
                   >
-                    <Mic className="w-5 h-5" />
+                    <Mic className="w-4 h-4" />
                   </button>
                 </div>
               )}
