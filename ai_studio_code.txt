@@ -1,0 +1,4 @@
+SMS_PROVIDER=eskiz
+ESKIZ_EMAIL=ваш_email_от_eskiz
+ESKIZ_PASSWORD=ваш_пароль_api_из_eskiz
+ESKIZ_FROM=4546
