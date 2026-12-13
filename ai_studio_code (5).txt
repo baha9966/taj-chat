@@ -1,0 +1,6 @@
+              if (
+                installing.state === 'installed' ||
+                installing.state === 'activating' ||
+                installing.state === 'activated' ||
+                reg.waiting
+              ) {

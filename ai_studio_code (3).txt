@@ -1,0 +1,8 @@
+    const onControllerChange = () => {
+      if (hadInitialController) {
+        setPwaUpdateAvailable(true);
+      }
+    };
+    if (hasSwSupport) {
+      navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
+    }

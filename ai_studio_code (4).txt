@@ -1,0 +1,8 @@
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.clearInterval(updateTimer);
+      if (hasSwSupport) {
+        navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+      }
+    };
+  }, []);
