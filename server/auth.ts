@@ -150,5 +150,7 @@ export function revokeSessionToken(token: string): void {
       revokeSessionByJti(parsed.jti, exp)
     }
   }catch{
+  }
+  }
 
 
