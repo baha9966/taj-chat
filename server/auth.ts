@@ -149,19 +149,4 @@ export function revokeSessionToken(token: string): void {
         : Date.now() + SESSION_TTL_MS;
       revokeSessionByJti(parsed.jti, exp);
     }
-    import {
-  createSessionToken,
-  DUMMY_PASSWORD_HASH,
-  hashPassword,
-  revokeSessionByJti,
-  revokeSessionToken,
-  SESSION_TTL_SEC,
-  verifyPassword,
-  verifySessionToken,
-  verifySessionTokenDetails,
-} from './server/auth.ts';
-  } catch {
-    // Ignore malformed token on logout
-  }
-}
 
