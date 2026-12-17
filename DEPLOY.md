@@ -61,18 +61,16 @@ S3_FORCE_PATH_STYLE="true"
 
 ---
 
-## Шаг 3. Реальная отправка SMS (сброс пароля и привязка номера)
+## Шаг 3. Реальная отправка кодов / SMS (сброс пароля и привязка номера)
 
-В проекте уже встроены три SMS-шлюза. Заполните один из вариантов в `.env`:
+В проекте встроены четыре шлюза (при `SMS_PROVIDER="auto"` проверяются в порядке: Telegram Gateway → Twilio → SMS.ru → Eskiz). Заполните один из вариантов в `.env`:
 
-1. **Eskiz** (популярен в Центральной Азии / СНГ):
+1. **Telegram Gateway** (быстрый и надёжный вариант для `+992` и любых стран, код приходит в Telegram):
    ```env
-   SMS_PROVIDER="eskiz"
-   ESKIZ_EMAIL="ваш_email"
-   ESKIZ_PASSWORD="ваш_пароль"
-   ESKIZ_FROM="4546"
+   SMS_PROVIDER="telegram"
+   TELEGRAM_GATEWAY_TOKEN="ваш_токен_с_gateway.telegram.org"
    ```
-2. **Twilio** (международный):
+2. **Twilio** (международные SMS, включая `+992` и `+7`):
    ```env
    SMS_PROVIDER="twilio"
    TWILIO_ACCOUNT_SID="AC..."
@@ -83,6 +81,13 @@ S3_FORCE_PATH_STYLE="true"
    ```env
    SMS_PROVIDER="smsru"
    SMS_RU_API_ID="..."
+   ```
+4. **Eskiz** (преимущественно Узбекистан `+998`):
+   ```env
+   SMS_PROVIDER="eskiz"
+   ESKIZ_EMAIL="ваш_email"
+   ESKIZ_PASSWORD="ваш_пароль"
+   ESKIZ_FROM="4546"
    ```
 
 Если `SMS_PROVIDER` не настроен, в `NODE_ENV=production` код больше не показывается на экране браузера.
