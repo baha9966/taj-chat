@@ -63,6 +63,7 @@ import {
   pinChat,
   removeSavedPhoneContact,
   removeUserContact,
+  restoreSession,
   searchGlobalMessages,
   searchUsers,
   sendMessage,
@@ -83,6 +84,7 @@ import { CallOverlay, type ActiveCallSession } from './components/CallOverlay';
 import { ChatWindow } from './components/ChatWindow';
 import { CommunitiesChannelsModal } from './components/CommunitiesChannelsModal';
 import { GroupCallOverlay, type ActiveGroupCallSession } from './components/GroupCallOverlay';
+import { InstallAppModal } from './components/InstallAppModal';
 import { LegalDocsView, type LegalDocTab } from './components/LegalDocsView';
 import { MenuQrModal } from './components/MenuQrModal';
 import { NewChatModal } from './components/NewChatModal';
@@ -262,6 +264,7 @@ export default function App() {
   const t = translations[lang];
 
   const [currentUser, setCurrentUser] = useState<SelfUser | null>(null);
+  const [authBooting, setAuthBooting] = useState(true);
   const [phoneBannerDismissed, setPhoneBannerDismissed] = useState(false);
   const [iosBannerDismissed, setIosBannerDismissed] = useState(false);
   const [activeTab, setActiveTab] = useState<NavTab>('chats');
@@ -291,6 +294,7 @@ export default function App() {
   const [phoneContactError, setPhoneContactError] = useState('');
   const [phoneContactRemovingId, setPhoneContactRemovingId] = useState<string | null>(null);
   const [appMenuOpen, setAppMenuOpen] = useState(false);
+  const [menuUpdateStatus, setMenuUpdateStatus] = useState<'idle' | 'checking' | 'up-to-date'>('idle');
   const [menuQrModalOpen, setMenuQrModalOpen] = useState(false);
   const [qrContactModalOpen, setQrContactModalOpen] = useState(false);
   const [contactBlockConfirm, setContactBlockConfirm] = useState<{
@@ -351,7 +355,9 @@ export default function App() {
   } | null>(null);
   const inAppToastTimerRef = useRef<number | null>(null);
   const [legalPageTab, setLegalPageTab] = useState<LegalDocTab | null>(getInitialLegalRoute);
-  const { canInstallNative, showIosGuide, promptInstall } = usePWAInstall();
+  const [installModalOpen, setInstallModalOpen] = useState(false);
+  const { isStandalone, isIOS, isAndroid, canInstallNative, showIosGuide, promptInstall } =
+    usePWAInstall();
   const { isOnline, justCameOnline } = useOnlineStatus();
   const [pwaUpdateAvailable, setPwaUpdateAvailable] = useState(false);
   const updateSwRef = useRef<((reloadPage?: boolean) => Promise<void>) | null>(null);
@@ -366,6 +372,7 @@ export default function App() {
   const activeGroupCallRef = useRef<ActiveGroupCallSession | null>(null);
   const chatsRef = useRef<ChatSummary[]>([]);
   const currentUserRef = useRef<SelfUser | null>(null);
+  const justAuthenticatedRef = useRef(false);
   const contactSearchRef = useRef('');
   const contactsLoadedRef = useRef(false);
   const callSignalHandlerRef = useRef<((ev: CallSignalEvent) => void) | null>(null);
@@ -431,6 +438,25 @@ export default function App() {
     initAudioUnlock();
   }, []);
 
+  // Restore existing session on app startup / refresh without requiring re-login
+  useEffect(() => {
+    let cancelled = false;
+    void restoreSession()
+      .then((session) => {
+        if (cancelled || !session) return;
+        setCurrentUser(session.user);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) {
+          setAuthBooting(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const showInAppToast = useCallback(
     (toast: {
       id: string;
@@ -483,6 +509,9 @@ export default function App() {
 
   // Register Service Worker & read initial deep-link query params
   useEffect(() => {
+    const hasSwSupport = typeof navigator !== 'undefined' && 'serviceWorker' in navigator;
+    const hadInitialController = Boolean(hasSwSupport && navigator.serviceWorker.controller);
+
     const updateSw = registerSW({
       immediate: false,
       onNeedRefresh() {
@@ -490,9 +519,39 @@ export default function App() {
       },
       onRegisteredSW(_swUrl, registration) {
         swRegistrationRef.current = registration ?? null;
+        if (registration?.waiting) {
+          setPwaUpdateAvailable(true);
+        }
       },
     });
     updateSwRef.current = updateSw;
+
+    const onControllerChange = () => {
+      if (hadInitialController) {
+        setPwaUpdateAvailable(true);
+      }
+    };
+    if (hasSwSupport) {
+      navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
+    }
+
+    const triggerSilentUpdateCheck = () => {
+      const reg = swRegistrationRef.current;
+      if (!reg) return;
+      void reg
+        .update()
+        .then(() => {
+          if (reg.waiting) setPwaUpdateAvailable(true);
+        })
+        .catch(() => {});
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        triggerSilentUpdateCheck();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    const updateTimer = window.setInterval(triggerSilentUpdateCheck, 5 * 60 * 1000);
 
     try {
       const params = new URLSearchParams(window.location.search);
@@ -523,6 +582,13 @@ export default function App() {
     } catch {
       // Ignore invalid URL search
     }
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.clearInterval(updateTimer);
+      if (hasSwSupport) {
+        navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+      }
+    };
   }, []);
 
   // Listen to Service Worker postMessage events (open chat / accept call / decline call)
@@ -714,7 +780,12 @@ export default function App() {
     if (currentUser.appearanceSettings?.appIconVariant) {
       saveAppIconVariant(currentUser.appearanceSettings.appIconVariant);
     }
-    setPinLocked(hasSavedPin(currentUser.id));
+    if (justAuthenticatedRef.current) {
+      justAuthenticatedRef.current = false;
+      setPinLocked(false);
+    } else {
+      setPinLocked(hasSavedPin(currentUser.id));
+    }
 
     // Open target chat if launched from a push notification
     if (pendingDeepLinkRef.current?.chatId) {
@@ -1816,10 +1887,41 @@ export default function App() {
           : undefined);
       if (reg) {
         swRegistrationRef.current = reg;
-        await reg.update();
-        if (reg.waiting || reg.installing) {
+        if (reg.waiting) {
           setPwaUpdateAvailable(true);
           return true;
+        }
+        await reg.update();
+        if (reg.waiting) {
+          setPwaUpdateAvailable(true);
+          return true;
+        }
+        const installing = reg.installing;
+        if (installing) {
+          const found = await new Promise<boolean>((resolve) => {
+            const timeout = window.setTimeout(() => resolve(Boolean(reg.waiting)), 3500);
+            const onStateChange = () => {
+              if (
+                installing.state === 'installed' ||
+                installing.state === 'activating' ||
+                installing.state === 'activated' ||
+                reg.waiting
+              ) {
+                window.clearTimeout(timeout);
+                installing.removeEventListener('statechange', onStateChange);
+                resolve(true);
+              } else if (installing.state === 'redundant') {
+                window.clearTimeout(timeout);
+                installing.removeEventListener('statechange', onStateChange);
+                resolve(false);
+              }
+            };
+            installing.addEventListener('statechange', onStateChange);
+          });
+          if (found) {
+            setPwaUpdateAvailable(true);
+            return true;
+          }
         }
       }
     } catch {
@@ -1827,6 +1929,59 @@ export default function App() {
     }
     return false;
   }, []);
+
+  const handleApplyAppUpdate = useCallback(async (): Promise<void> => {
+    try {
+      const reg =
+        swRegistrationRef.current ||
+        (typeof navigator !== 'undefined' && 'serviceWorker' in navigator
+          ? await navigator.serviceWorker.getRegistration()
+          : undefined);
+      if (reg) {
+        swRegistrationRef.current = reg;
+        await reg.update().catch(() => {});
+        const waiting = reg.waiting;
+        if (waiting) {
+          let reloaded = false;
+          const onControllerChange = () => {
+            if (reloaded) return;
+            reloaded = true;
+            window.location.reload();
+          };
+          navigator.serviceWorker.addEventListener('controllerchange', onControllerChange, {
+            once: true,
+          });
+          waiting.postMessage({ type: 'SKIP_WAITING' });
+          window.setTimeout(() => {
+            if (!reloaded) {
+              reloaded = true;
+              window.location.reload();
+            }
+          }, 500);
+          return;
+        }
+      }
+      if (updateSwRef.current && pwaUpdateAvailable) {
+        await updateSwRef.current(true);
+        return;
+      }
+      if (typeof window !== 'undefined' && 'caches' in window) {
+        const cacheKeys = await window.caches.keys();
+        await Promise.all(cacheKeys.map((key) => window.caches.delete(key)));
+      }
+    } catch {
+      // Ignore cache/SW errors and fall back to reload
+    }
+    window.location.reload();
+  }, [pwaUpdateAvailable]);
+
+  const handleDownloadAppClick = useCallback(async (): Promise<void> => {
+    if (canInstallNative) {
+      const accepted = await promptInstall();
+      if (accepted) return;
+    }
+    setInstallModalOpen(true);
+  }, [canInstallNative, promptInstall]);
 
   const hiddenChatIdSet = useMemo(
     () => new Set(currentUser?.hiddenChatIds || []),
@@ -2133,12 +2288,26 @@ export default function App() {
   }
 
   if (!currentUser) {
+    if (authBooting) {
+      return (
+        <div className="h-[100dvh] w-full bg-[var(--tc-bg)] text-[var(--tc-text)] flex flex-col items-center justify-center gap-3">
+          <TajChatLogo
+            size={56}
+            className="rounded-[16px] ring-1 ring-black/10 dark:ring-white/15 animate-pulse"
+          />
+          <span className="font-display text-base font-bold tracking-tight text-[var(--tc-text-muted)]">
+            {t.appName}
+          </span>
+        </div>
+      );
+    }
     return (
       <AuthScreen
         lang={lang}
         onChangeLang={handleChangeLang}
         t={t}
         onAuthenticated={(user, pendingContactUsername) => {
+          justAuthenticatedRef.current = true;
           if (pendingContactUsername) {
             pendingProfileUsernameRef.current = pendingContactUsername;
           }
@@ -2159,27 +2328,27 @@ export default function App() {
           showMobileChat ? 'hidden md:flex' : 'flex'
         } relative flex-col w-full md:w-80 lg:w-96 h-full border-r border-[var(--tc-border)] bg-[var(--tc-surface)] shrink-0`}
       >
-        {/* Top App Bar (56px) */}
-        <header className="h-14 shrink-0 px-3 border-b border-[var(--tc-border)] flex items-center justify-between gap-2 bg-[var(--tc-surface)]">
-          <div className="flex items-center gap-2 min-w-0">
+        {/* Top App Bar (48px) */}
+        <header className="h-12 shrink-0 px-2.5 border-b border-[var(--tc-border)] flex items-center justify-between gap-1.5 bg-[var(--tc-surface)]">
+          <div className="flex items-center gap-1.5 min-w-0">
             <button
               type="button"
               onClick={() => setAppMenuOpen(true)}
               aria-label="Menu"
-              className="w-9 h-9 flex items-center justify-center rounded-xl text-[var(--tc-text)] hover:bg-[var(--tc-surface-2)] tc-press cursor-pointer shrink-0"
+              className="w-8 h-8 flex items-center justify-center rounded-lg text-[var(--tc-text)] hover:bg-[var(--tc-surface-2)] tc-press cursor-pointer shrink-0"
             >
-              <Menu className="w-5 h-5" />
+              <Menu className="w-[18px] h-[18px]" />
             </button>
-            <TajChatLogo size={32} className="shrink-0 rounded-[10px] ring-1 ring-black/10 dark:ring-white/15" />
-            <span className="font-display text-base font-extrabold tracking-tight text-[var(--tc-text)] truncate">
+            <TajChatLogo size={26} className="shrink-0 rounded-[8px] ring-1 ring-black/10 dark:ring-white/15" />
+            <span className="font-display text-[15px] font-bold tracking-tight text-[var(--tc-text)] truncate">
               {t.appName}
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             {/* Compact RU/TJ/EN/中文 Switch */}
             <div
-              className="flex items-center gap-0.5 p-0.5 rounded-xl bg-[var(--tc-input)] border border-[var(--tc-border)]"
+              className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--tc-input)] border border-[var(--tc-border)]"
               role="group"
               aria-label={t.languageLabel}
             >
@@ -2188,7 +2357,7 @@ export default function App() {
                   key={code}
                   type="button"
                   onClick={() => handleChangeLang(code)}
-                  className={`min-h-[32px] px-2 rounded-lg text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 tc-press ${
+                  className={`min-h-[26px] px-1.5 rounded-md text-[10px] font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 tc-press ${
                     lang === code
                       ? 'tc-gradient-bg text-white'
                       : 'text-[var(--tc-text-muted)] hover:text-[var(--tc-text)]'
@@ -2207,23 +2376,23 @@ export default function App() {
                 setPersonalInviteCopied(false);
                 setInviteModalOpen(true);
               }}
-              className="w-10 h-10 flex items-center justify-center rounded-xl bg-[var(--tc-surface-2)] border border-[var(--tc-border)] text-[var(--tc-accent-cyan)] hover:opacity-90 tc-press cursor-pointer shrink-0"
+              className="w-8 h-8 flex items-center justify-center rounded-lg bg-[var(--tc-surface-2)] border border-[var(--tc-border)] text-[var(--tc-accent-cyan)] hover:opacity-90 tc-press cursor-pointer shrink-0"
               aria-label={t.crossAppShareTitle}
               title={t.crossAppShareTitle}
             >
-              <Share2 className="w-4 h-4" />
+              <Share2 className="w-3.5 h-3.5" />
             </button>
 
-            {/* Optional PWA Install Icon Button */}
-            {canInstallNative && (
+            {/* Download / Install App Icon Button */}
+            {!isStandalone && (
               <button
                 type="button"
-                onClick={() => void promptInstall()}
-                className="w-10 h-10 flex items-center justify-center rounded-xl bg-[var(--tc-surface-2)] border border-[var(--tc-border)] text-[var(--tc-accent-cyan)] hover:opacity-90 tc-press cursor-pointer shrink-0"
+                onClick={() => void handleDownloadAppClick()}
+                className="w-8 h-8 flex items-center justify-center rounded-lg bg-[var(--tc-surface-2)] border border-[var(--tc-border)] text-[var(--tc-accent-cyan)] hover:opacity-90 tc-press cursor-pointer shrink-0"
                 aria-label={t.installAppButton}
                 title={t.installAppButton}
               >
-                <Download className="w-4 h-4" />
+                <Download className="w-3.5 h-3.5" />
               </button>
             )}
 
@@ -2231,53 +2400,53 @@ export default function App() {
             <button
               type="button"
               onClick={() => setNewChatOpen(true)}
-              className="w-10 h-10 flex items-center justify-center rounded-xl tc-gradient-bg text-white tc-shadow-glow tc-press cursor-pointer shrink-0"
+              className="w-8 h-8 flex items-center justify-center rounded-lg tc-gradient-bg text-white tc-shadow-glow tc-press cursor-pointer shrink-0"
               aria-label={t.newChatButton}
               title={t.newChatButton}
             >
-              <MessageSquarePlus className="w-4 h-4" />
+              <MessageSquarePlus className="w-3.5 h-3.5" />
             </button>
           </div>
         </header>
 
         {/* Desktop 4-Tab Segmented Navigation */}
-        <div className="hidden md:grid grid-cols-4 gap-1 p-1.5 border-b border-[var(--tc-border)] bg-[var(--tc-input)]">
+        <div className="hidden md:grid grid-cols-4 gap-1 p-1 border-b border-[var(--tc-border)] bg-[var(--tc-input)]">
           <button
             type="button"
             onClick={() => setActiveTab('chats')}
-            className={`min-h-[42px] px-1 rounded-xl text-[11px] font-semibold flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer whitespace-nowrap tc-press ${
+            className={`min-h-[38px] px-1 rounded-lg text-[10.5px] font-semibold flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer whitespace-nowrap tc-press ${
               activeTab === 'chats'
                 ? 'bg-[var(--tc-surface)] text-[var(--tc-accent-cyan)] border border-[var(--tc-border)] shadow-xs'
                 : 'text-[var(--tc-text-muted)] hover:text-[var(--tc-text)]'
             }`}
           >
-            <MessageSquareText className="w-4 h-4" />
+            <MessageSquareText className="w-3.5 h-3.5" />
             <span>{t.chatsTab}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('calls')}
-            className={`min-h-[42px] px-1 rounded-xl text-[11px] font-semibold flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer whitespace-nowrap tc-press ${
+            className={`min-h-[38px] px-1 rounded-lg text-[10.5px] font-semibold flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer whitespace-nowrap tc-press ${
               activeTab === 'calls'
                 ? 'bg-[var(--tc-surface)] text-[var(--tc-accent-cyan)] border border-[var(--tc-border)] shadow-xs'
                 : 'text-[var(--tc-text-muted)] hover:text-[var(--tc-text)]'
             }`}
           >
-            <Phone className="w-4 h-4" />
+            <Phone className="w-3.5 h-3.5" />
             <span>{t.callsTab}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('contacts')}
-            className={`min-h-[42px] px-1 rounded-xl text-[11px] font-semibold flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer whitespace-nowrap tc-press ${
+            className={`min-h-[38px] px-1 rounded-lg text-[10.5px] font-semibold flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer whitespace-nowrap tc-press ${
               activeTab === 'contacts'
                 ? 'bg-[var(--tc-surface)] text-[var(--tc-accent-cyan)] border border-[var(--tc-border)] shadow-xs'
                 : 'text-[var(--tc-text-muted)] hover:text-[var(--tc-text)]'
             }`}
           >
-            <Users className="w-4 h-4" />
+            <Users className="w-3.5 h-3.5" />
             <span>{t.contactsTab}</span>
           </button>
 
@@ -2287,13 +2456,13 @@ export default function App() {
               setActiveTab('profile');
               setActiveChatId(null);
             }}
-            className={`min-h-[42px] px-1 rounded-xl text-[11px] font-semibold flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer whitespace-nowrap tc-press ${
+            className={`min-h-[38px] px-1 rounded-lg text-[10.5px] font-semibold flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer whitespace-nowrap tc-press ${
               activeTab === 'profile'
                 ? 'bg-[var(--tc-surface)] text-[var(--tc-accent-cyan)] border border-[var(--tc-border)] shadow-xs'
                 : 'text-[var(--tc-text-muted)] hover:text-[var(--tc-text)]'
             }`}
           >
-            <UserCircle2 className="w-4 h-4" />
+            <UserCircle2 className="w-3.5 h-3.5" />
             <span>{t.profileTab}</span>
           </button>
         </div>
@@ -2390,7 +2559,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
-                  void updateSwRef.current?.(true);
+                  void handleApplyAppUpdate();
                 }}
                 className="min-h-[34px] px-3 rounded-xl tc-gradient-bg text-white text-xs font-bold cursor-pointer tc-press whitespace-nowrap"
               >
@@ -2426,6 +2595,8 @@ export default function App() {
                 onLockAppNow={() => setPinLocked(true)}
                 onApplyCloudSettings={handleApplyCloudSettings}
                 onCheckForUpdate={handleCheckForUpdate}
+                onApplyUpdate={handleApplyAppUpdate}
+                pwaUpdateAvailable={pwaUpdateAvailable}
                 onAccountDeleted={handleAccountDeleted}
                 onLogout={handleLogout}
               />
@@ -2433,19 +2604,19 @@ export default function App() {
 
             {/* On Desktop, sidebar still shows Chats while main pane shows ProfileView */}
             <div className="hidden md:flex flex-col flex-1 overflow-hidden">
-              <div className="p-3">
+              <div className="px-2.5 py-2">
                 <div className="relative">
-                  <Search className="w-4 h-4 text-[var(--tc-text-subtle)] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <Search className="w-3.5 h-3.5 text-[var(--tc-text-subtle)] absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={chatSearch}
                     onChange={(e) => setChatSearch(e.target.value)}
                     placeholder={t.searchChatsPlaceholder}
-                    className="w-full min-h-[44px] pl-10 pr-4 rounded-2xl bg-[var(--tc-input)] border border-[var(--tc-border)] text-sm text-[var(--tc-text)] placeholder:text-[var(--tc-text-subtle)] focus:outline-none focus:border-[var(--tc-accent-cyan)]"
+                    className="w-full min-h-[36px] pl-8.5 pr-3 rounded-xl bg-[var(--tc-input)] border border-[var(--tc-border)] text-xs sm:text-[13px] text-[var(--tc-text)] placeholder:text-[var(--tc-text-subtle)] focus:outline-none focus:border-[var(--tc-accent-cyan)]"
                   />
                 </div>
               </div>
-              <div className="flex-1 overflow-y-auto px-2 space-y-1">
+              <div className="flex-1 overflow-y-auto px-1.5 space-y-0.5">
                 {filteredChats.map((chat) => {
                   const title = getChatDisplayTitle(chat, currentUser.id, t);
                   const peer =
@@ -2469,7 +2640,7 @@ export default function App() {
                           setActiveChatId(chat.id);
                           setActiveTab('chats');
                         }}
-                        className={`w-full min-h-[72px] flex items-center gap-3 px-3 py-2.5 pr-10 rounded-2xl text-left transition-all cursor-pointer tc-press ${
+                        className={`w-full min-h-[58px] flex items-center gap-2.5 px-2.5 py-1.5 pr-9 rounded-xl text-left transition-all cursor-pointer tc-press ${
                           isActive
                             ? 'tc-gradient-soft border border-[var(--tc-border-strong)]'
                             : 'hover:bg-[var(--tc-surface-2)] border border-transparent'
@@ -2486,16 +2657,16 @@ export default function App() {
                         />
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-sm font-bold text-[var(--tc-text)] truncate">
+                            <span className="text-[14px] font-semibold text-[var(--tc-text)] truncate">
                               {title}
                             </span>
                             {chat.lastMessage && (
-                              <span className="text-[11px] font-mono-tabular text-[var(--tc-text-subtle)] shrink-0">
+                              <span className="text-[10.5px] font-mono-tabular text-[var(--tc-text-subtle)] shrink-0">
                                 {formatChatTime(chat.lastMessage.createdAt, lang)}
                               </span>
                             )}
                           </div>
-                          <div className="text-xs text-[var(--tc-text-muted)] truncate mt-0.5">
+                          <div className="text-[12.5px] text-[var(--tc-text-muted)] truncate mt-0.5">
                             {isTypingHere ? (
                               <TypingIndicator
                                 typingUserIds={typingUsersHere}
@@ -2518,7 +2689,7 @@ export default function App() {
                           e.stopPropagation();
                           void handleTogglePinChat(chat.id);
                         }}
-                        className={`absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg flex items-center justify-center transition-opacity cursor-pointer tc-press ${
+                        className={`absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md flex items-center justify-center transition-opacity cursor-pointer tc-press ${
                           isPinned
                             ? 'opacity-100 text-[var(--tc-accent-cyan)] hover:bg-[var(--tc-surface)]'
                             : 'opacity-0 group-hover:opacity-100 focus:opacity-100 text-[var(--tc-text-subtle)] hover:text-[var(--tc-text)] hover:bg-[var(--tc-surface)]'
@@ -2526,7 +2697,7 @@ export default function App() {
                         aria-label={isPinned ? t.unpinChatAction : t.pinChatAction}
                         title={isPinned ? t.unpinChatAction : t.pinChatAction}
                       >
-                        {isPinned ? <Pin className="w-3.5 h-3.5 fill-current" /> : <Pin className="w-3.5 h-3.5" />}
+                        {isPinned ? <Pin className="w-3 h-3 fill-current" /> : <Pin className="w-3 h-3" />}
                       </button>
                     </div>
                   );
@@ -2582,12 +2753,12 @@ export default function App() {
               {callsLoading ? (
                 <div className="py-12 text-center text-sm text-[var(--tc-text-muted)]">...</div>
               ) : calls.length === 0 ? (
-                <div className="py-16 text-center px-6 flex flex-col items-center">
-                  <div className="w-16 h-16 rounded-full tc-gradient-bg tc-shadow-glow text-white flex items-center justify-center mb-4">
-                    <Phone className="w-7 h-7" />
+                <div className="py-14 text-center px-6 flex flex-col items-center">
+                  <div className="w-12 h-12 rounded-full tc-gradient-bg tc-shadow-glow text-white flex items-center justify-center mb-3">
+                    <Phone className="w-5 h-5" />
                   </div>
-                  <p className="text-base font-bold text-[var(--tc-text)]">{t.noCallsTitle}</p>
-                  <p className="text-xs text-[var(--tc-text-muted)] mt-1.5 max-w-xs leading-relaxed">
+                  <p className="text-sm font-bold text-[var(--tc-text)]">{t.noCallsTitle}</p>
+                  <p className="text-xs text-[var(--tc-text-muted)] mt-1 max-w-xs leading-relaxed">
                     {t.noCallsSubtitle}
                   </p>
                 </div>
@@ -2604,7 +2775,7 @@ export default function App() {
                   return (
                     <div
                       key={call.id}
-                      className="min-h-[72px] flex items-center gap-3 px-3 py-2.5 rounded-2xl hover:bg-[var(--tc-surface-2)] transition-colors"
+                      className="min-h-[58px] flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl hover:bg-[var(--tc-surface-2)] transition-colors"
                     >
                       <Avatar
                         name={peerName}
@@ -2615,20 +2786,20 @@ export default function App() {
                       />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-bold text-[var(--tc-text)] truncate">
+                          <span className="text-[14px] font-semibold text-[var(--tc-text)] truncate">
                             {peerName}
                           </span>
-                          <span className="text-[11px] font-mono-tabular text-[var(--tc-text-subtle)] shrink-0">
+                          <span className="text-[10.5px] font-mono-tabular text-[var(--tc-text-subtle)] shrink-0">
                             {formatChatTime(call.createdAt, lang)}
                           </span>
                         </div>
-                        <div className="flex items-center gap-1.5 mt-0.5 text-xs">
+                        <div className="flex items-center gap-1 mt-0.5 text-xs">
                           {isMissed ? (
-                            <PhoneMissed className="w-3.5 h-3.5 text-rose-500 dark:text-rose-400 shrink-0" />
+                            <PhoneMissed className="w-3 h-3 text-rose-500 dark:text-rose-400 shrink-0" />
                           ) : call.direction === 'outgoing' ? (
-                            <PhoneOutgoing className="w-3.5 h-3.5 text-[var(--tc-accent-cyan)] shrink-0" />
+                            <PhoneOutgoing className="w-3 h-3 text-[var(--tc-accent-cyan)] shrink-0" />
                           ) : (
-                            <PhoneIncoming className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400 shrink-0" />
+                            <PhoneIncoming className="w-3 h-3 text-emerald-500 dark:text-emerald-400 shrink-0" />
                           )}
                           <span
                             className={`truncate ${
@@ -2650,20 +2821,20 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => handleStartCall(call.chatId, call.peer!, 'audio')}
-                            className="w-11 h-11 rounded-full tc-gradient-soft text-[var(--tc-accent-cyan)] hover:tc-gradient-bg hover:text-white flex items-center justify-center transition-all cursor-pointer tc-press"
+                            className="w-9 h-9 rounded-full tc-gradient-soft text-[var(--tc-accent-cyan)] hover:tc-gradient-bg hover:text-white flex items-center justify-center transition-all cursor-pointer tc-press"
                             aria-label={t.callVoiceButton}
                             title={t.callVoiceButton}
                           >
-                            <Phone className="w-4 h-4" />
+                            <Phone className="w-3.5 h-3.5" />
                           </button>
                           <button
                             type="button"
                             onClick={() => handleStartCall(call.chatId, call.peer!, 'video')}
-                            className="w-11 h-11 rounded-full bg-sky-500/12 text-sky-600 dark:text-sky-300 hover:tc-gradient-bg hover:text-white flex items-center justify-center transition-all cursor-pointer tc-press"
+                            className="w-9 h-9 rounded-full bg-sky-500/12 text-sky-600 dark:text-sky-300 hover:tc-gradient-bg hover:text-white flex items-center justify-center transition-all cursor-pointer tc-press"
                             aria-label={t.callVideoButton}
                             title={t.callVideoButton}
                           >
-                            <Video className="w-4 h-4" />
+                            <Video className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       )}
@@ -3130,51 +3301,51 @@ export default function App() {
               }
             />
 
-            <div className="px-3 pt-2.5 pb-2 border-b border-[var(--tc-border)] space-y-2">
+            <div className="px-2.5 pt-2 pb-1.5 border-b border-[var(--tc-border)] space-y-1.5">
               <div className="relative">
-                <Search className="w-4 h-4 text-[var(--tc-text-subtle)] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <Search className="w-3.5 h-3.5 text-[var(--tc-text-subtle)] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={chatSearch}
                   onChange={(e) => setChatSearch(e.target.value)}
                   placeholder={t.searchChatsPlaceholder}
-                  className="w-full min-h-[42px] pl-10 pr-4 rounded-2xl bg-[var(--tc-input)] border border-[var(--tc-border)] text-sm text-[var(--tc-text)] placeholder:text-[var(--tc-text-subtle)] focus:outline-none focus:border-[var(--tc-accent-cyan)]"
+                  className="w-full min-h-[36px] pl-8.5 pr-3 rounded-xl bg-[var(--tc-input)] border border-[var(--tc-border)] text-xs sm:text-[13px] text-[var(--tc-text)] placeholder:text-[var(--tc-text-subtle)] focus:outline-none focus:border-[var(--tc-accent-cyan)]"
                 />
               </div>
 
               {/* Unified Utility Action Bar: Starred, Broadcasts, Discover Channels & Communities */}
-              <div className="grid grid-cols-3 rounded-xl bg-[var(--tc-input)] border border-[var(--tc-border)] divide-x divide-[var(--tc-border)] overflow-hidden">
+              <div className="grid grid-cols-3 rounded-lg bg-[var(--tc-input)] border border-[var(--tc-border)] divide-x divide-[var(--tc-border)] overflow-hidden">
                 <button
                   type="button"
                   onClick={() => setStarredModalOpen(true)}
-                  className="min-h-[36px] px-2 hover:bg-[var(--tc-surface-2)] text-[11px] font-semibold text-[var(--tc-text)] flex items-center justify-center gap-1.5 cursor-pointer transition-colors truncate"
+                  className="min-h-[30px] px-1.5 hover:bg-[var(--tc-surface-2)] text-[10.5px] font-semibold text-[var(--tc-text)] flex items-center justify-center gap-1 cursor-pointer transition-colors truncate"
                   title={t.starredMessagesTitle}
                 >
-                  <Star className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                  <Star className="w-3 h-3 text-amber-500 shrink-0" />
                   <span className="truncate">{t.starredMessagesTitle}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setBroadcastModalOpen(true)}
-                  className="min-h-[36px] px-2 hover:bg-[var(--tc-surface-2)] text-[11px] font-semibold text-[var(--tc-text)] flex items-center justify-center gap-1.5 cursor-pointer transition-colors truncate"
+                  className="min-h-[30px] px-1.5 hover:bg-[var(--tc-surface-2)] text-[10.5px] font-semibold text-[var(--tc-text)] flex items-center justify-center gap-1 cursor-pointer transition-colors truncate"
                   title={t.broadcastsTitle}
                 >
-                  <Megaphone className="w-3.5 h-3.5 text-[var(--tc-accent-cyan)] shrink-0" />
+                  <Megaphone className="w-3 h-3 text-[var(--tc-accent-cyan)] shrink-0" />
                   <span className="truncate">{t.broadcastsTitle}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setDiscoverModalOpen(true)}
-                  className="min-h-[36px] px-2 hover:bg-[var(--tc-surface-2)] text-[11px] font-semibold text-[var(--tc-text)] flex items-center justify-center gap-1.5 cursor-pointer transition-colors truncate"
+                  className="min-h-[30px] px-1.5 hover:bg-[var(--tc-surface-2)] text-[10.5px] font-semibold text-[var(--tc-text)] flex items-center justify-center gap-1 cursor-pointer transition-colors truncate"
                   title={t.discoverTitle}
                 >
-                  <Compass className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                  <Compass className="w-3 h-3 text-sky-500 shrink-0" />
                   <span className="truncate">{t.discoverTitle}</span>
                 </button>
               </div>
 
               {/* Chat Folder Filter Tabs */}
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
                 {(
                   [
                     { id: 'all', label: t.folderAll, count: folderCounts.all },
@@ -3200,17 +3371,17 @@ export default function App() {
                         }
                         setChatFolder(folder.id);
                       }}
-                      className={`min-h-[32px] px-2.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer tc-press ${
+                      className={`min-h-[28px] px-2 rounded-lg text-[11px] font-semibold flex items-center gap-1 whitespace-nowrap shrink-0 transition-all cursor-pointer tc-press ${
                         active
                           ? 'tc-gradient-bg text-white shadow-sm'
                           : 'bg-[var(--tc-input)] border border-[var(--tc-border)] text-[var(--tc-text-muted)] hover:border-[var(--tc-border-strong)] hover:text-[var(--tc-text)]'
                       }`}
                     >
-                      {folder.id === 'locked' && <Lock className="w-3 h-3 shrink-0" />}
+                      {folder.id === 'locked' && <Lock className="w-2.5 h-2.5 shrink-0" />}
                       <span>{folder.label}</span>
                       {folder.count > 0 && (
                         <span
-                          className={`text-[10px] font-mono-tabular px-1.5 py-0.2 rounded-full ${
+                          className={`text-[9.5px] font-mono-tabular px-1 rounded-full ${
                             active ? 'bg-white/20 text-white' : 'bg-[var(--tc-surface-2)] text-[var(--tc-text-subtle)]'
                           }`}
                         >
@@ -3223,11 +3394,11 @@ export default function App() {
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto px-2 py-2 pb-24 md:pb-4 space-y-1">
+            <div className="flex-1 overflow-y-auto px-1.5 py-1 pb-20 md:pb-3 space-y-0.5">
               {filteredChats.length === 0 && chatSearch.trim().length < 2 ? (
                 chatFolder === 'locked' ? (
                   <div className="py-12 text-center px-6 space-y-1">
-                    <Lock className="w-8 h-8 text-amber-500 mx-auto mb-2" />
+                    <Lock className="w-7 h-7 text-amber-500 mx-auto mb-2" />
                     <p className="text-sm font-bold text-[var(--tc-text)]">{t.folderLocked}</p>
                     <p className="text-xs text-[var(--tc-text-muted)]">{t.lockedChatsEmpty}</p>
                     <p className="text-[11px] text-[var(--tc-text-subtle)] pt-1">{t.lockedChatsHint}</p>
@@ -3244,7 +3415,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setNewChatOpen(true)}
-                      className="mt-4 min-h-[44px] px-5 rounded-full tc-gradient-bg tc-shadow-glow tc-press text-white text-xs font-bold cursor-pointer"
+                      className="mt-4 min-h-[40px] px-4 rounded-full tc-gradient-bg tc-shadow-glow tc-press text-white text-xs font-bold cursor-pointer"
                     >
                       {t.newChatButton}
                     </button>
@@ -3272,7 +3443,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setActiveChatId(chat.id)}
-                        className={`w-full min-h-[74px] flex items-center gap-3.5 px-3 py-2.5 rounded-2xl text-left transition-all cursor-pointer tc-press ${
+                        className={`w-full min-h-[58px] flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-left transition-all cursor-pointer tc-press ${
                           isActive
                             ? 'tc-gradient-soft border border-[var(--tc-border-strong)]'
                             : 'hover:bg-[var(--tc-surface-2)] border border-transparent'
@@ -3289,19 +3460,19 @@ export default function App() {
                         />
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-[15px] font-bold text-[var(--tc-text)] truncate">
+                            <span className="text-[14px] font-semibold text-[var(--tc-text)] truncate">
                               {title}
                             </span>
-                            <div className="flex items-center gap-1.5 shrink-0">
+                            <div className="flex items-center gap-1 shrink-0">
                               {isMuted && (
-                                <BellOff className="w-3 h-3 text-[var(--tc-text-subtle)] shrink-0" />
+                                <BellOff className="w-2.5 h-2.5 text-[var(--tc-text-subtle)] shrink-0" />
                               )}
                               {isPinned && (
-                                <Pin className="w-3 h-3 text-[var(--tc-accent-cyan)] fill-current shrink-0" />
+                                <Pin className="w-2.5 h-2.5 text-[var(--tc-accent-cyan)] fill-current shrink-0" />
                               )}
                               {chat.lastMessage && (
                                 <span
-                                  className={`text-[11px] font-mono-tabular shrink-0 ${
+                                  className={`text-[10.5px] font-mono-tabular shrink-0 ${
                                     chat.unreadCount > 0 && !isMuted
                                       ? 'text-[var(--tc-accent-cyan)] font-semibold'
                                       : 'text-[var(--tc-text-subtle)]'
@@ -3312,8 +3483,8 @@ export default function App() {
                               )}
                             </div>
                           </div>
-                          <div className="flex items-center justify-between gap-2 mt-1">
-                            <div className="text-xs truncate min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2 mt-0.5">
+                            <div className="text-[12.5px] truncate min-w-0 flex-1">
                               {isTypingHere ? (
                                 <TypingIndicator
                                   typingUserIds={typingByChat[chat.id] || []}
@@ -3332,7 +3503,7 @@ export default function App() {
                             </div>
                             {chat.unreadCount > 0 && (
                               <span
-                                className={`min-w-[22px] h-[22px] px-1.5 rounded-full text-[11px] font-mono-tabular font-bold flex items-center justify-center shrink-0 ${
+                                className={`min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-mono-tabular font-bold flex items-center justify-center shrink-0 ${
                                   isMuted
                                     ? 'bg-[var(--tc-surface-2)] border border-[var(--tc-border)] text-[var(--tc-text-muted)]'
                                     : 'tc-gradient-bg tc-shadow-glow text-white'
@@ -3345,34 +3516,34 @@ export default function App() {
                         </div>
                       </button>
                       {chatFolder === 'archive' ? (
-                        <div className="opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-within:opacity-100 flex items-center gap-1 absolute right-2 bottom-2 transition-opacity">
+                        <div className="opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-within:opacity-100 flex items-center gap-1 absolute right-2 bottom-1.5 transition-opacity">
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
                               void handleUnhideChat(chat.id);
                             }}
-                            className="h-7 px-2 rounded-lg bg-[var(--tc-surface-elevated)] border border-[var(--tc-border)] flex items-center gap-1 text-[11px] font-semibold text-[var(--tc-accent-cyan)] hover:opacity-90 cursor-pointer tc-press"
+                            className="h-6 px-2 rounded-md bg-[var(--tc-surface-elevated)] border border-[var(--tc-border)] flex items-center gap-1 text-[10.5px] font-semibold text-[var(--tc-accent-cyan)] hover:opacity-90 cursor-pointer tc-press"
                             aria-label={t.unarchiveChatAction}
                             title={t.unarchiveChatAction}
                           >
-                            <ArchiveRestore className="w-3.5 h-3.5" />
+                            <ArchiveRestore className="w-3 h-3" />
                             <span className="hidden sm:inline">{t.unarchiveChatAction}</span>
                           </button>
                         </div>
                       ) : (
-                        <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 hidden md:flex items-center gap-1 absolute right-2 bottom-2 transition-opacity">
+                        <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 hidden md:flex items-center gap-1 absolute right-2 bottom-1.5 transition-opacity">
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
                               void handleToggleMuteChat(chat.id);
                             }}
-                            className="w-7 h-7 rounded-lg bg-[var(--tc-surface-elevated)] border border-[var(--tc-border)] flex items-center justify-center text-[var(--tc-text-muted)] hover:text-[var(--tc-accent-cyan)] cursor-pointer tc-press"
+                            className="w-6 h-6 rounded-md bg-[var(--tc-surface-elevated)] border border-[var(--tc-border)] flex items-center justify-center text-[var(--tc-text-muted)] hover:text-[var(--tc-accent-cyan)] cursor-pointer tc-press"
                             aria-label={isMuted ? t.unmuteChatAction : t.muteChatAction}
                             title={isMuted ? t.unmuteChatAction : t.muteChatAction}
                           >
-                            {isMuted ? <Bell className="w-3.5 h-3.5" /> : <BellOff className="w-3.5 h-3.5" />}
+                            {isMuted ? <Bell className="w-3 h-3" /> : <BellOff className="w-3 h-3" />}
                           </button>
                           <button
                             type="button"
@@ -3380,11 +3551,11 @@ export default function App() {
                               e.stopPropagation();
                               void handleTogglePinChat(chat.id);
                             }}
-                            className="w-7 h-7 rounded-lg bg-[var(--tc-surface-elevated)] border border-[var(--tc-border)] flex items-center justify-center text-[var(--tc-text-muted)] hover:text-[var(--tc-accent-cyan)] cursor-pointer tc-press"
+                            className="w-6 h-6 rounded-md bg-[var(--tc-surface-elevated)] border border-[var(--tc-border)] flex items-center justify-center text-[var(--tc-text-muted)] hover:text-[var(--tc-accent-cyan)] cursor-pointer tc-press"
                             aria-label={isPinned ? t.unpinChatAction : t.pinChatAction}
                             title={isPinned ? t.unpinChatAction : t.pinChatAction}
                           >
-                            {isPinned ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}
+                            {isPinned ? <PinOff className="w-3 h-3" /> : <Pin className="w-3 h-3" />}
                           </button>
                           <button
                             type="button"
@@ -3392,11 +3563,11 @@ export default function App() {
                               e.stopPropagation();
                               void handleHideChat(chat.id);
                             }}
-                            className="w-7 h-7 rounded-lg bg-[var(--tc-surface-elevated)] border border-[var(--tc-border)] flex items-center justify-center text-[var(--tc-text-muted)] hover:text-[var(--tc-accent-cyan)] cursor-pointer tc-press"
+                            className="w-6 h-6 rounded-md bg-[var(--tc-surface-elevated)] border border-[var(--tc-border)] flex items-center justify-center text-[var(--tc-text-muted)] hover:text-[var(--tc-accent-cyan)] cursor-pointer tc-press"
                             aria-label={t.archiveChatAction}
                             title={t.archiveChatAction}
                           >
-                            <Archive className="w-3.5 h-3.5" />
+                            <Archive className="w-3 h-3" />
                           </button>
                         </div>
                       )}
@@ -3406,8 +3577,8 @@ export default function App() {
               )}
 
               {chatSearch.trim().length >= 2 && (
-                <div className="pt-3 mt-2 border-t border-[var(--tc-border)] space-y-1">
-                  <div className="px-2 pb-1 text-[11px] font-bold uppercase tracking-wider text-[var(--tc-text-subtle)]">
+                <div className="pt-2.5 mt-2 border-t border-[var(--tc-border)] space-y-1">
+                  <div className="px-2 pb-1 text-[10.5px] font-bold uppercase tracking-wider text-[var(--tc-text-subtle)]">
                     {t.globalSearchMessagesTitle}
                   </div>
                   {globalSearchLoading ? (
@@ -3428,7 +3599,7 @@ export default function App() {
                           key={`${hit.chatId}:${hit.messageId}`}
                           type="button"
                           onClick={() => openChatSafely(hit.chatId, hit.messageId)}
-                          className="w-full px-3 py-2.5 rounded-2xl hover:bg-[var(--tc-surface-2)] text-left transition-colors cursor-pointer tc-press"
+                          className="w-full px-2.5 py-2 rounded-xl hover:bg-[var(--tc-surface-2)] text-left transition-colors cursor-pointer tc-press"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-xs font-bold text-[var(--tc-accent-cyan)] truncate">
@@ -3453,46 +3624,46 @@ export default function App() {
           </div>
         )}
 
-        {/* Mobile Floating Circular Gradient "New Chat" Button */}
+        {/* Mobile Floating Gradient "New Chat" Button (WhatsApp FAB size) */}
         {!showMobileChat && activeTab !== 'profile' && (
           <button
             type="button"
             onClick={() => setNewChatOpen(true)}
-            className="md:hidden fixed bottom-20 right-4 z-30 w-14 h-14 rounded-full tc-gradient-bg text-white tc-shadow-glow tc-press flex items-center justify-center cursor-pointer"
+            className="md:hidden fixed bottom-[68px] right-3.5 z-30 w-12 h-12 rounded-2xl tc-gradient-bg text-white tc-shadow-glow tc-press flex items-center justify-center cursor-pointer"
             aria-label={t.newChatButton}
             title={t.newChatButton}
           >
-            <Plus className="w-6 h-6 stroke-[2.5]" />
+            <Plus className="w-5 h-5 stroke-[2.25]" />
           </button>
         )}
 
-        {/* Mobile Bottom 4-Tab Navigation Bar (64px) */}
+        {/* Mobile Bottom 4-Tab Navigation Bar (56px) */}
         {!showMobileChat && (
           <nav
-            className="md:hidden fixed bottom-0 left-0 right-0 h-16 z-30 bg-[var(--tc-surface)]/95 backdrop-blur-md border-t border-[var(--tc-border)] grid grid-cols-4 items-center pb-[env(safe-area-inset-bottom)]"
+            className="md:hidden fixed bottom-0 left-0 right-0 h-14 z-30 bg-[var(--tc-surface)]/95 backdrop-blur-md border-t border-[var(--tc-border)] grid grid-cols-4 items-center pb-[env(safe-area-inset-bottom)]"
             aria-label="Primary Navigation"
           >
             <button
               type="button"
               onClick={() => setActiveTab('chats')}
-              className={`h-full min-h-[44px] flex flex-col items-center justify-center gap-0.5 relative cursor-pointer tc-press ${
+              className={`h-full min-h-[40px] flex flex-col items-center justify-center gap-0.5 relative cursor-pointer tc-press ${
                 activeTab === 'chats' ? 'text-[var(--tc-accent-cyan)]' : 'text-[var(--tc-text-muted)]'
               }`}
             >
               <div
-                className={`relative w-11 h-7 rounded-xl flex items-center justify-center transition-all ${
+                className={`relative w-9 h-6 rounded-lg flex items-center justify-center transition-all ${
                   activeTab === 'chats' ? 'tc-gradient-bg text-white shadow-sm' : ''
                 }`}
               >
-                <MessageSquareText className="w-4 h-4" />
+                <MessageSquareText className="w-[17px] h-[17px]" />
                 {totalUnread > 0 && (
-                  <span className="absolute -top-1.5 -right-2 min-w-[18px] h-[18px] px-1 rounded-full tc-gradient-bg ring-2 ring-[var(--tc-surface)] text-white text-[10px] font-mono-tabular font-bold flex items-center justify-center">
+                  <span className="absolute -top-1 -right-1.5 min-w-[16px] h-[16px] px-1 rounded-full tc-gradient-bg ring-2 ring-[var(--tc-surface)] text-white text-[9px] font-mono-tabular font-bold flex items-center justify-center">
                     {totalUnread}
                   </span>
                 )}
               </div>
               <span
-                className={`text-[10px] font-semibold ${
+                className={`text-[10px] font-semibold leading-tight ${
                   activeTab === 'chats' ? 'text-[var(--tc-accent-cyan)] font-bold' : ''
                 }`}
               >
@@ -3503,19 +3674,19 @@ export default function App() {
             <button
               type="button"
               onClick={() => setActiveTab('calls')}
-              className={`h-full min-h-[44px] flex flex-col items-center justify-center gap-0.5 cursor-pointer tc-press ${
+              className={`h-full min-h-[40px] flex flex-col items-center justify-center gap-0.5 cursor-pointer tc-press ${
                 activeTab === 'calls' ? 'text-[var(--tc-accent-cyan)]' : 'text-[var(--tc-text-muted)]'
               }`}
             >
               <div
-                className={`w-11 h-7 rounded-xl flex items-center justify-center transition-all ${
+                className={`w-9 h-6 rounded-lg flex items-center justify-center transition-all ${
                   activeTab === 'calls' ? 'tc-gradient-bg text-white shadow-sm' : ''
                 }`}
               >
-                <Phone className="w-4 h-4" />
+                <Phone className="w-[17px] h-[17px]" />
               </div>
               <span
-                className={`text-[10px] font-semibold ${
+                className={`text-[10px] font-semibold leading-tight ${
                   activeTab === 'calls' ? 'text-[var(--tc-accent-cyan)] font-bold' : ''
                 }`}
               >
@@ -3526,19 +3697,19 @@ export default function App() {
             <button
               type="button"
               onClick={() => setActiveTab('contacts')}
-              className={`h-full min-h-[44px] flex flex-col items-center justify-center gap-0.5 cursor-pointer tc-press ${
+              className={`h-full min-h-[40px] flex flex-col items-center justify-center gap-0.5 cursor-pointer tc-press ${
                 activeTab === 'contacts' ? 'text-[var(--tc-accent-cyan)]' : 'text-[var(--tc-text-muted)]'
               }`}
             >
               <div
-                className={`w-11 h-7 rounded-xl flex items-center justify-center transition-all ${
+                className={`w-9 h-6 rounded-lg flex items-center justify-center transition-all ${
                   activeTab === 'contacts' ? 'tc-gradient-bg text-white shadow-sm' : ''
                 }`}
               >
-                <Users className="w-4 h-4" />
+                <Users className="w-[17px] h-[17px]" />
               </div>
               <span
-                className={`text-[10px] font-semibold ${
+                className={`text-[10px] font-semibold leading-tight ${
                   activeTab === 'contacts' ? 'text-[var(--tc-accent-cyan)] font-bold' : ''
                 }`}
               >
@@ -3552,19 +3723,19 @@ export default function App() {
                 setActiveTab('profile');
                 setActiveChatId(null);
               }}
-              className={`h-full min-h-[44px] flex flex-col items-center justify-center gap-0.5 cursor-pointer tc-press ${
+              className={`h-full min-h-[40px] flex flex-col items-center justify-center gap-0.5 cursor-pointer tc-press ${
                 activeTab === 'profile' ? 'text-[var(--tc-accent-cyan)]' : 'text-[var(--tc-text-muted)]'
               }`}
             >
               <div
-                className={`w-11 h-7 rounded-xl flex items-center justify-center transition-all ${
+                className={`w-9 h-6 rounded-lg flex items-center justify-center transition-all ${
                   activeTab === 'profile' ? 'tc-gradient-bg text-white shadow-sm' : ''
                 }`}
               >
-                <UserCircle2 className="w-4 h-4" />
+                <UserCircle2 className="w-[17px] h-[17px]" />
               </div>
               <span
-                className={`text-[10px] font-semibold ${
+                className={`text-[10px] font-semibold leading-tight ${
                   activeTab === 'profile' ? 'text-[var(--tc-accent-cyan)] font-bold' : ''
                 }`}
               >
@@ -3595,6 +3766,8 @@ export default function App() {
             onLockAppNow={() => setPinLocked(true)}
             onApplyCloudSettings={handleApplyCloudSettings}
             onCheckForUpdate={handleCheckForUpdate}
+            onApplyUpdate={handleApplyAppUpdate}
+            pwaUpdateAvailable={pwaUpdateAvailable}
             onAccountDeleted={handleAccountDeleted}
             onLogout={handleLogout}
           />
@@ -4870,10 +5043,105 @@ export default function App() {
                   {t.profileTab}
                 </span>
               </button>
+
+              <div className="my-2 border-t border-[var(--tc-border)]" />
+
+              {!isStandalone && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAppMenuOpen(false);
+                    void handleDownloadAppClick();
+                  }}
+                  className="w-full min-h-[44px] px-3.5 rounded-2xl tc-gradient-soft border border-[var(--tc-border-strong)] text-left flex items-center gap-3 cursor-pointer tc-press"
+                >
+                  <Download className="w-4 h-4 text-[var(--tc-accent-cyan)] shrink-0" />
+                  <span className="text-sm font-bold text-[var(--tc-text)] truncate">
+                    {t.installAppButton}
+                  </span>
+                </button>
+              )}
+
+              <div className="space-y-1.5">
+                <button
+                  type="button"
+                  disabled={menuUpdateStatus === 'checking'}
+                  onClick={async () => {
+                    if (pwaUpdateAvailable) {
+                      setAppMenuOpen(false);
+                      await handleApplyAppUpdate();
+                      return;
+                    }
+                    setMenuUpdateStatus('checking');
+                    try {
+                      const found = await handleCheckForUpdate();
+                      if (found) {
+                        setMenuUpdateStatus('idle');
+                        setAppMenuOpen(false);
+                        await handleApplyAppUpdate();
+                      } else {
+                        setMenuUpdateStatus('up-to-date');
+                      }
+                    } catch {
+                      setMenuUpdateStatus('up-to-date');
+                    }
+                  }}
+                  className={`w-full min-h-[44px] px-3.5 rounded-2xl text-left flex items-center justify-between gap-2.5 cursor-pointer tc-press disabled:opacity-60 ${
+                    pwaUpdateAvailable
+                      ? 'tc-gradient-soft border border-[var(--tc-border-strong)]'
+                      : 'hover:bg-[var(--tc-surface-2)]'
+                  }`}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <RefreshCw
+                      className={`w-4 h-4 text-[var(--tc-accent-cyan)] shrink-0 ${
+                        menuUpdateStatus === 'checking' ? 'animate-spin' : ''
+                      }`}
+                    />
+                    <span className="text-sm font-semibold text-[var(--tc-text)] truncate">
+                      {menuUpdateStatus === 'checking'
+                        ? t.pwaCheckingUpdateNotice
+                        : t.pwaUpdateAppAction}
+                    </span>
+                  </span>
+                  {pwaUpdateAvailable && (
+                    <span className="px-2 py-0.5 rounded-full tc-gradient-bg text-white text-[10px] font-bold shrink-0">
+                      {t.pwaUpdateButton}
+                    </span>
+                  )}
+                </button>
+
+                {menuUpdateStatus === 'up-to-date' && !pwaUpdateAvailable && (
+                  <div className="px-3.5 py-1.5 rounded-xl bg-[var(--tc-surface-2)] border border-[var(--tc-border)] flex items-center justify-between gap-2">
+                    <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium leading-snug">
+                      {t.pwaUpToDateNotice}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAppMenuOpen(false);
+                        void handleApplyAppUpdate();
+                      }}
+                      className="px-2.5 py-1 rounded-lg tc-gradient-bg text-white text-[10.5px] font-bold shrink-0 cursor-pointer tc-press"
+                    >
+                      {t.pwaUpdateButton}
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>
       )}
+      <InstallAppModal
+        open={installModalOpen}
+        onClose={() => setInstallModalOpen(false)}
+        t={t}
+        isIOS={isIOS}
+        isAndroid={isAndroid}
+        canInstallNative={canInstallNative}
+        onPromptInstall={promptInstall}
+      />
     </div>
   );
 }
