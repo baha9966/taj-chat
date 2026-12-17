@@ -12,6 +12,7 @@ import {
   hashPassword,
   revokeSessionByJti,
   revokeSessionToken,
+  SESSION_TTL_SEC,
   verifyPassword,
   verifySessionToken,
   verifySessionTokenDetails,
@@ -628,6 +629,86 @@ function getSessionInvalidationCutoffMs(user: StoredUser): number {
 function getClientIp(req: Request): string {
   const remote = req.ip || req.socket?.remoteAddress || 'unknown';
   return String(remote).slice(0, 64);
+}
+
+const SESSION_COOKIE_NAME = 'tajchat_session';
+
+function parseCookieValue(cookieHeader: string | undefined, name: string): string | null {
+  if (!cookieHeader || typeof cookieHeader !== 'string') return null;
+  const pairs = cookieHeader.split(';');
+  for (const part of pairs) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const key = part.slice(0, idx).trim();
+    if (key !== name) continue;
+    const rawVal = part.slice(idx + 1).trim();
+    if (!rawVal) return null;
+    try {
+      return decodeURIComponent(rawVal);
+    } catch {
+      return rawVal;
+    }
+  }
+  return null;
+}
+
+function isSecureRequest(req: Request): boolean {
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '')
+    .toLowerCase()
+    .split(',')[0]
+    .trim();
+  return Boolean(req.secure || forwardedProto === 'https');
+}
+
+function isCrossSiteRequest(req: Request): boolean {
+  const secFetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase().trim();
+  if (secFetchSite === 'cross-site') return true;
+  if (secFetchSite === 'same-origin' || secFetchSite === 'same-site' || secFetchSite === 'none') {
+    return false;
+  }
+  const secFetchDest = String(req.headers['sec-fetch-dest'] || '').toLowerCase().trim();
+  return secFetchDest === 'iframe';
+}
+
+function setSessionCookie(req: Request, res: Response, token: string): void {
+  const expiresAt = new Date(Date.now() + SESSION_TTL_SEC * 1000).toUTCString();
+  const parts = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'Path=/',
+    'HttpOnly',
+    `Max-Age=${SESSION_TTL_SEC}`,
+    `Expires=${expiresAt}`,
+  ];
+  if (isSecureRequest(req)) {
+    if (isCrossSiteRequest(req)) {
+      parts.push('Secure', 'SameSite=None', 'Partitioned');
+    } else {
+      parts.push('Secure', 'SameSite=Lax');
+    }
+  } else {
+    parts.push('SameSite=Lax');
+  }
+  res.append('Set-Cookie', parts.join('; '));
+}
+
+function clearSessionCookie(req: Request, res: Response): void {
+  const parts = [
+    `${SESSION_COOKIE_NAME}=`,
+    'Path=/',
+    'HttpOnly',
+    'Max-Age=0',
+    'Expires=Thu, 01 Jan 1970 00:00:00 GMT',
+  ];
+  if (isSecureRequest(req)) {
+    if (isCrossSiteRequest(req)) {
+      parts.push('Secure', 'SameSite=None', 'Partitioned');
+    } else {
+      parts.push('Secure', 'SameSite=Lax');
+    }
+  } else {
+    parts.push('SameSite=Lax');
+  }
+  res.append('Set-Cookie', parts.join('; '));
 }
 
 async function recordSessionForToken(token: string, userId: string, req: Request): Promise<void> {
@@ -1294,6 +1375,7 @@ async function startServer(): Promise<void> {
 
       const token = createSessionToken(user.id, nowMs + 1);
       await recordSessionForToken(token, user.id, req);
+      setSessionCookie(req, res, token);
       broadcastWsAllUsers({ type: 'directory:updated', payload: { userId: user.id } }, user.id);
       res.status(201).json({
         token,
@@ -1367,6 +1449,7 @@ async function startServer(): Promise<void> {
       const cutoffMs = getSessionInvalidationCutoffMs(user);
       const token = createSessionToken(user.id, Math.max(Date.now(), cutoffMs + 1));
       await recordSessionForToken(token, user.id, req);
+      setSessionCookie(req, res, token);
 
       res.json({
         token,
@@ -1435,6 +1518,7 @@ async function startServer(): Promise<void> {
         token: entry.approvedToken,
         user: entry.approvedUser,
       };
+      setSessionCookie(req, res, entry.approvedToken);
       qrLinkChallenges.delete(challengeId);
       res.json(payload);
       return;
@@ -1529,6 +1613,7 @@ async function startServer(): Promise<void> {
     if (req.userId && req.jti) {
       await db.deleteUserSession(req.userId, req.jti);
     }
+    clearSessionCookie(req, res);
     res.json({ ok: true });
   });
 
@@ -1592,6 +1677,7 @@ async function startServer(): Promise<void> {
     disconnectUserSockets(userId, 'Sessions revoked');
     const freshToken = createSessionToken(userId, revokedMs + 1);
     await recordSessionForToken(freshToken, userId, req);
+    setSessionCookie(req, res, freshToken);
     res.json({ ok: true, token: freshToken });
   });
 
@@ -1643,6 +1729,7 @@ async function startServer(): Promise<void> {
     disconnectUserSockets(userId, 'Password changed');
     const freshToken = createSessionToken(userId, updatedMs + 1);
     await recordSessionForToken(freshToken, userId, req);
+    setSessionCookie(req, res, freshToken);
     res.json({ ok: true, token: freshToken });
   });
 
@@ -1712,17 +1799,57 @@ async function startServer(): Promise<void> {
       }
     }
 
+    clearSessionCookie(req, res);
     res.json({ ok: true });
   });
 
-  // Current user profile
-  app.get('/api/auth/me', requireAuth, async (req: AuthedRequest, res: Response) => {
-    const user = await db.getUserById(req.userId!);
-    if (!user) {
-      res.status(404).json({ error: 'USER_NOT_FOUND' });
+  // Current user profile & seamless session restoration via Bearer or HttpOnly cookie
+  app.get('/api/auth/me', async (req: Request, res: Response) => {
+    const authHeader = req.headers.authorization;
+    const bearerToken =
+      authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice('Bearer '.length).trim() : '';
+    const cookieToken = !bearerToken ? parseCookieValue(req.headers.cookie, SESSION_COOKIE_NAME) : null;
+    const token = bearerToken || cookieToken || '';
+    const fromCookie = Boolean(!bearerToken && cookieToken);
+
+    if (!token) {
+      res.status(401).json({ error: 'Unauthorized' });
       return;
     }
-    res.json({ user: await toEnrichedSelfUser(user) });
+
+    const session = verifySessionTokenDetails(token);
+    if (!session) {
+      if (fromCookie) clearSessionCookie(req, res);
+      res.status(401).json({ error: 'Invalid or expired session' });
+      return;
+    }
+
+    const user = await db.getUserById(session.userId);
+    if (!user || user.isDirectoryOnly) {
+      if (fromCookie) clearSessionCookie(req, res);
+      res.status(401).json({ error: 'Invalid or expired session' });
+      return;
+    }
+
+    const cutoffMs = getSessionInvalidationCutoffMs(user);
+    if (cutoffMs > 0 && session.iat <= cutoffMs) {
+      if (fromCookie) clearSessionCookie(req, res);
+      res.status(401).json({ error: 'Session invalidated' });
+      return;
+    }
+
+    const existingSessions = await db.getUserSessions(session.userId);
+    if (!existingSessions.some((s) => s.id === session.jti)) {
+      if (fromCookie) clearSessionCookie(req, res);
+      res.status(401).json({ error: 'Session invalidated' });
+      return;
+    }
+
+    void db.touchUserSession(session.jti, new Date().toISOString());
+    res.json({
+      token,
+      user: await toEnrichedSelfUser(user),
+    });
   });
 
   // Update own profile & notification preferences
