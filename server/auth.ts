@@ -149,4 +149,6 @@ export function revokeSessionToken(token: string): void {
         : Date.now() + SESSION_TTL_MS;
       revokeSessionByJti(parsed.jti, exp);
     }
+  }
+}catch{
 
