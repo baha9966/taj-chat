@@ -3,7 +3,8 @@ import { getServerSecrets } from './secrets.ts';
 
 // Uses AUTH_SECRET from env when set, otherwise persists a strong random key in DATA_DIR/.server-secrets.json
 const SESSION_SECRET = getServerSecrets().authSecret;
-const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
+export const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30; // 30 days
+export const SESSION_TTL_SEC = Math.floor(SESSION_TTL_MS / 1000);
 const MAX_REVOKED_TOKENS = 20_000;
 
 const revokedTokens = new Map<string, number>();
@@ -152,3 +153,4 @@ export function revokeSessionToken(token: string): void {
     // Ignore malformed token on logout
   }
 }
+
