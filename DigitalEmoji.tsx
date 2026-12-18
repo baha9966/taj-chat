@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 interface DigitalEmojiProps {
   emoji: string;
@@ -33,20 +33,29 @@ const DIGITAL_KEYCAP_LABELS: Record<string, { label: string; bg1: string; bg2: s
   '#⃣': { label: '#', bg1: '#334155', bg2: '#0f766e' },
   '*️⃣': { label: '*', bg1: '#334155', bg2: '#0369a1' },
   '*⃣': { label: '*', bg1: '#334155', bg2: '#0369a1' },
-  '💯': { label: '100', bg1: '#be123c', bg2: '#e11d48' },
   '🔢': { label: '1234', bg1: '#0f766e', bg2: '#0284c7' },
 };
 
-function emojiToTwemojiUrl(emoji: string): string {
+function getCodePointsHex(emoji: string, stripFe0f: boolean): string {
   const hasZwj = emoji.includes('\u200d');
   const codePoints: string[] = [];
   for (const symbol of Array.from(emoji)) {
     const cp = symbol.codePointAt(0);
     if (!cp) continue;
-    if (!hasZwj && cp === 0xfe0f) continue;
+    if (stripFe0f && !hasZwj && cp === 0xfe0f) continue;
     codePoints.push(cp.toString(16));
   }
-  return `https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/${codePoints.join('-')}.svg`;
+  return codePoints.join('-');
+}
+
+function emojiToAppleUrl(emoji: string, stripFe0f: boolean): string {
+  const code = getCodePointsHex(emoji, stripFe0f);
+  return `https://cdn.jsdelivr.net/npm/emoji-datasource-apple@15.1.2/img/apple/64/${code}.png`;
+}
+
+function emojiToTwemojiUrl(emoji: string): string {
+  const code = getCodePointsHex(emoji, true);
+  return `https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/${code}.svg`;
 }
 
 export function DigitalEmoji({
@@ -55,14 +64,20 @@ export function DigitalEmoji({
   inline = false,
   className = '',
 }: DigitalEmojiProps) {
-  const [imgFailed, setImgFailed] = useState(false);
+  // 0: Apple Color Emoji (exact codepoints) -> 1: Apple without FE0F -> 2: Twemoji SVG -> 3: native glyph
+  const [fallbackStage, setFallbackStage] = useState<0 | 1 | 2 | 3>(0);
+
+  useEffect(() => {
+    setFallbackStage(0);
+  }, [emoji]);
+
   const keycap = DIGITAL_KEYCAP_LABELS[emoji];
 
   const dimensionStyle = size
     ? { width: `${size}px`, height: `${size}px` }
     : inline
-      ? { width: '1.22em', height: '1.22em' }
-      : { width: '1.35em', height: '1.35em' };
+      ? { width: '1.26em', height: '1.26em' }
+      : { width: '1.38em', height: '1.38em' };
 
   if (keycap) {
     const isFour = keycap.label === '1234';
@@ -77,7 +92,7 @@ export function DigitalEmoji({
         role="img"
         aria-label={emoji}
         style={dimensionStyle}
-        className={`inline-block shrink-0 align-[-0.2em] select-none ${className}`}
+        className={`inline-block shrink-0 align-[-0.2em] select-none drop-shadow-[0_1.5px_2px_rgba(0,0,0,0.2)] ${className}`}
       >
         <defs>
           <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
@@ -101,7 +116,7 @@ export function DigitalEmoji({
           width="29"
           height="13"
           rx="6.5"
-          fill="rgba(255,255,255,0.14)"
+          fill="rgba(255,255,255,0.16)"
         />
         {isFour ? (
           <g
@@ -135,7 +150,7 @@ export function DigitalEmoji({
     );
   }
 
-  if (imgFailed) {
+  if (fallbackStage === 3) {
     return (
       <span
         role="img"
@@ -148,16 +163,39 @@ export function DigitalEmoji({
     );
   }
 
+  const primaryUrl = emojiToAppleUrl(emoji, false);
+  const noFe0fUrl = emojiToAppleUrl(emoji, true);
+  const src =
+    fallbackStage === 0
+      ? primaryUrl
+      : fallbackStage === 1
+        ? noFe0fUrl
+        : emojiToTwemojiUrl(emoji);
+
+  const depthShadow =
+    size && size >= 34
+      ? 'drop-shadow-[0_3px_6px_rgba(0,0,0,0.24)]'
+      : 'drop-shadow-[0_1px_1.5px_rgba(0,0,0,0.14)]';
+
   return (
     <img
-      src={emojiToTwemojiUrl(emoji)}
+      src={src}
       alt={emoji}
       draggable={false}
       loading="lazy"
       decoding="async"
-      onError={() => setImgFailed(true)}
+      referrerPolicy="no-referrer"
+      onError={() => {
+        setFallbackStage((prev) => {
+          if (prev === 0) {
+            return noFe0fUrl !== primaryUrl ? 1 : 2;
+          }
+          if (prev === 1) return 2;
+          return 3;
+        });
+      }}
       style={dimensionStyle}
-      className={`inline-block shrink-0 object-contain align-[-0.2em] select-none ${className}`}
+      className={`inline-block shrink-0 object-contain align-[-0.22em] select-none ${depthShadow} ${className}`}
     />
   );
 }

@@ -95,16 +95,19 @@ import {
   voteMessagePoll,
 } from '../api/client';
 import {
+  CELEBRATION_BURST_EMOJIS,
   QUICK_REACTIONS,
   analyzeEmojiOnlyText,
+  findSmartEmojiMatches,
   getRecentEmojis,
+  getSavedEmojiSkinTone,
   recordRecentEmoji,
   splitTextWithEmojis,
 } from '../utils/emojiHelpers';
 import { exportChatHistory } from '../utils/chatExport';
 import { getDaysUntilBirthday } from '../utils/birthdays';
 import { playOutgoingMessageSound } from '../utils/soundEngine';
-import type { StickerDefinition } from '../utils/stickers';
+import { findSmartStickerMatches, type StickerDefinition } from '../utils/stickers';
 import { DigitalEmoji } from './DigitalEmoji';
 import type { TranslationDict } from '../i18n/translations';
 import type {
@@ -582,11 +585,25 @@ export function ChatWindow({
   const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
   const [transcribingMsgIds, setTranscribingMsgIds] = useState<Record<string, boolean>>({});
 
-  // Emoji picker & reaction state
+  // Emoji picker, reaction & live burst effect state
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
+  const [emojiPickerInitialTab, setEmojiPickerInitialTab] = useState<'emoji' | 'sticker' | 'gif'>('emoji');
   const [recentEmojis, setRecentEmojis] = useState<string[]>(() => getRecentEmojis());
   const [reactionTargetMsgId, setReactionTargetMsgId] = useState<string | null>(null);
   const [reactionFullPickerMsgId, setReactionFullPickerMsgId] = useState<string | null>(null);
+  const [burstParticles, setBurstParticles] = useState<
+    Array<{
+      id: string;
+      emoji: string;
+      xPct: number;
+      delayMs: number;
+      dxMid: number;
+      dx: number;
+      rot: number;
+      rotEnd: number;
+      size: number;
+    }>
+  >([]);
 
   // Pending photo preview / editor before sending
   const [pendingPhoto, setPendingPhoto] = useState<{ dataUrl: string; name: string } | null>(null);
@@ -674,6 +691,7 @@ export function ChatWindow({
   const rawFileInputRef = useRef<HTMLInputElement | null>(null);
   const attachMenuRef = useRef<HTMLDivElement | null>(null);
   const attachBtnRef = useRef<HTMLButtonElement | null>(null);
+  const emojiBtnRef = useRef<HTMLButtonElement | null>(null);
   const locationRequestIdRef = useRef(0);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const cursorSelectionRef = useRef<{ start: number; end: number }>({ start: 0, end: 0 });
@@ -1019,7 +1037,8 @@ export function ChatWindow({
       if (
         emojiPickerOpen &&
         composerPickerRef.current &&
-        !composerPickerRef.current.contains(target)
+        !composerPickerRef.current.contains(target) &&
+        (!emojiBtnRef.current || !emojiBtnRef.current.contains(target))
       ) {
         setEmojiPickerOpen(false);
       }
@@ -1382,6 +1401,14 @@ export function ChatWindow({
       if (currentUser.notificationSettings?.sound !== false) {
         playOutgoingMessageSound();
       }
+      if (analyzeEmojiOnlyText(trimmed) !== null) {
+        const firstCelebration = splitTextWithEmojis(trimmed).find(
+          (seg) => seg.type === 'emoji' && CELEBRATION_BURST_EMOJIS.has(seg.value),
+        );
+        if (firstCelebration) {
+          triggerEmojiBurst(firstCelebration.value);
+        }
+      }
       setMessages((prev) => (prev.some((m) => m.id === res.message.id) ? prev : [...prev, res.message]));
     } catch (err) {
       if (err instanceof ApiError && err.status === 0 && onQueueOfflineMessage) {
@@ -1431,6 +1458,9 @@ export function ChatWindow({
       });
       if (currentUser.notificationSettings?.sound !== false) {
         playOutgoingMessageSound();
+      }
+      if (stk.burstEmoji) {
+        triggerEmojiBurst(stk.burstEmoji);
       }
       setMessages((prev) => (prev.some((m) => m.id === res.message.id) ? prev : [...prev, res.message]));
     } catch (err) {
@@ -2391,6 +2421,25 @@ export function ChatWindow({
     return { next, added: !alreadyHadSame };
   }
 
+  function triggerEmojiBurst(emoji: string, count = 8) {
+    const batchId = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const nextBatch = Array.from({ length: count }, (_, idx) => ({
+      id: `${batchId}-${idx}`,
+      emoji,
+      xPct: 16 + Math.round((idx / Math.max(1, count - 1)) * 68) + ((idx % 2 === 0 ? 1 : -1) * 4),
+      delayMs: idx * 45,
+      dxMid: (idx % 2 === 0 ? 1 : -1) * (6 + (idx % 3) * 5),
+      dx: (idx % 2 === 0 ? 1 : -1) * (14 + (idx % 4) * 9),
+      rot: (idx % 2 === 0 ? 1 : -1) * (8 + idx * 2),
+      rotEnd: (idx % 2 === 0 ? -1 : 1) * (10 + idx * 2),
+      size: idx % 3 === 0 ? 32 : 24,
+    }));
+    setBurstParticles((prev) => [...prev.slice(-18), ...nextBatch]);
+    window.setTimeout(() => {
+      setBurstParticles((prev) => prev.filter((p) => !p.id.startsWith(batchId)));
+    }, 1500);
+  }
+
   async function handleToggleReaction(messageId: string, emoji: string) {
     setReactionTargetMsgId(null);
     setReactionFullPickerMsgId(null);
@@ -2402,6 +2451,9 @@ export function ChatWindow({
     const { next: optimistic, added } = computeNextReactions(prevReactions, currentUser.id, emoji);
     if (added) {
       setRecentEmojis(recordRecentEmoji(emoji));
+      if (CELEBRATION_BURST_EMOJIS.has(emoji) || emoji === '❤️') {
+        triggerEmojiBurst(emoji, 6);
+      }
     }
 
     setMessages((prev) =>
@@ -3605,6 +3657,32 @@ export function ChatWindow({
         }`}
         style={contactPhotoStyle}
       >
+        {burstParticles.length > 0 && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-20 overflow-hidden"
+          >
+            {burstParticles.map((p) => (
+              <div
+                key={p.id}
+                className="tc-emoji-burst-particle absolute bottom-6"
+                style={
+                  {
+                    left: `${p.xPct}%`,
+                    animationDelay: `${p.delayMs}ms`,
+                    '--burst-dx-mid': `${p.dxMid}px`,
+                    '--burst-dx': `${p.dx}px`,
+                    '--burst-rot': `${p.rot}deg`,
+                    '--burst-rot-end': `${p.rotEnd}deg`,
+                  } as CSSProperties
+                }
+              >
+                <DigitalEmoji emoji={p.emoji} size={p.size} />
+              </div>
+            ))}
+          </div>
+        )}
+
         <div
           onClick={() => {
             if (swipedOpenMsgId && Date.now() > suppressSwipeClickUntilRef.current) {
@@ -3759,6 +3837,11 @@ export function ChatWindow({
                       } ${isDraggingSwipe ? 'select-none' : ''} group`}
                     >
                       <div
+                        onDoubleClick={(e) => {
+                          const targetEl = e.target as HTMLElement | null;
+                          if (targetEl?.closest('button, a, audio, video, input, textarea')) return;
+                          void handleToggleReaction(msg.id, '❤️');
+                        }}
                         className={`relative max-w-[82%] sm:max-w-[70%] flex flex-col ${
                           isOwn ? 'items-end' : 'items-start'
                         }`}
@@ -4491,17 +4574,28 @@ export function ChatWindow({
                             msg.type !== 'contact' &&
                             msg.text &&
                             (isJumboEmojiOnly ? (
-                              <div className="flex flex-wrap items-center gap-1.5 py-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const firstEmoji = splitTextWithEmojis(msg.text!.trim()).find(
+                                    (seg) => seg.type === 'emoji',
+                                  )?.value;
+                                  if (firstEmoji) triggerEmojiBurst(firstEmoji, 7);
+                                }}
+                                className="flex flex-wrap items-center gap-2 py-1 cursor-pointer tc-press"
+                                aria-label={msg.text}
+                              >
                                 {splitTextWithEmojis(msg.text.trim())
                                   .filter((seg) => seg.type === 'emoji')
                                   .map((seg, segIdx) => (
                                     <DigitalEmoji
                                       key={segIdx}
                                       emoji={seg.value}
-                                      size={jumboEmojiCount === 1 ? 50 : 38}
+                                      size={jumboEmojiCount === 1 ? 60 : 42}
+                                      className="hover:scale-110 transition-transform"
                                     />
                                   ))}
-                              </div>
+                              </button>
                             ) : (
                               <p className={`${messageTextSizeClass} leading-relaxed whitespace-pre-wrap break-words`}>
                                 {splitTextWithEmojis(msg.text).map((seg, segIdx) =>
@@ -5041,6 +5135,7 @@ export function ChatWindow({
                 setAttachMenuOpen(false);
                 setReactionTargetMsgId(null);
                 setReactionFullPickerMsgId(null);
+                setEmojiPickerInitialTab('emoji');
                 setEmojiPickerOpen(true);
               }}
               className="w-full min-h-[38px] px-2 rounded-xl hover:bg-[var(--tc-surface-2)] text-left flex items-center gap-2 text-xs font-semibold text-[var(--tc-text)] transition-colors cursor-pointer tc-press"
@@ -5213,15 +5308,64 @@ export function ChatWindow({
           </div>
         )}
 
+        {/* Smart Emoji & Realistic Sticker Suggestion Strip (while typing) */}
+        {!isRecording &&
+          !isRecordingVideoNote &&
+          !isPeerBlocked &&
+          canPostInChat &&
+          !mentionState &&
+          quickReplyQuery === null &&
+          !emojiPickerOpen &&
+          (() => {
+            const smartStickers = findSmartStickerMatches(text, 3);
+            const smartEmojis = findSmartEmojiMatches(text, getSavedEmojiSkinTone(), 5);
+            if (smartStickers.length === 0 && smartEmojis.length === 0) return null;
+            return (
+              <div className="mb-2 flex items-center gap-1.5 overflow-x-auto pb-0.5 tc-screen-enter">
+                {smartStickers.map((stk) => (
+                  <button
+                    key={stk.id}
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setText('');
+                      void handleSendSticker(stk);
+                    }}
+                    className="shrink-0 flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-2xl bg-[var(--tc-surface-elevated)] border border-[var(--tc-border-strong)] hover:border-[var(--tc-accent-cyan)] shadow-sm transition-transform hover:scale-[1.03] cursor-pointer tc-press"
+                    title={stk.label}
+                  >
+                    <StickerGraphic sticker={stk} size="sm" />
+                    <span className="text-[11px] font-bold text-[var(--tc-text)] whitespace-nowrap">
+                      {stk.label}
+                    </span>
+                  </button>
+                ))}
+                {smartEmojis.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => handleInsertEmoji(emoji)}
+                    className="shrink-0 min-w-[40px] min-h-[40px] rounded-2xl bg-[var(--tc-surface-elevated)] border border-[var(--tc-border)] hover:border-[var(--tc-accent-cyan)] flex items-center justify-center hover:scale-110 transition-transform cursor-pointer tc-press"
+                    aria-label={emoji}
+                  >
+                    <DigitalEmoji emoji={emoji} size={24} />
+                  </button>
+                ))}
+              </div>
+            );
+          })()}
+
         {/* Emoji Picker Panel Above Composer */}
         {emojiPickerOpen && !isRecording && !isPeerBlocked && (
           <div
             ref={composerPickerRef}
-            className="absolute bottom-full left-2 right-2 sm:left-4 sm:right-auto sm:w-[376px] mb-2 z-30"
+            className="absolute bottom-full left-2 right-2 sm:left-4 sm:right-auto sm:w-[408px] mb-2 z-30"
           >
             <EmojiPickerPanel
               t={t}
               recentEmojis={recentEmojis}
+              initialTab={emojiPickerInitialTab}
               onSelectEmoji={handleInsertEmoji}
               onSelectSticker={(stk) => void handleSendSticker(stk)}
               customStickers={customStickers}
@@ -5398,6 +5542,28 @@ export function ChatWindow({
                 title={t.attachMenuLabel}
               >
                 <Paperclip className="w-[18px] h-[18px]" />
+              </button>
+
+              <button
+                ref={emojiBtnRef}
+                type="button"
+                onClick={() => {
+                  setAttachMenuOpen(false);
+                  setReactionTargetMsgId(null);
+                  setReactionFullPickerMsgId(null);
+                  setEmojiPickerInitialTab('sticker');
+                  setEmojiPickerOpen((prev) => !prev);
+                }}
+                className={`w-9 h-9 flex items-center justify-center rounded-full shrink-0 transition-all cursor-pointer tc-press ${
+                  emojiPickerOpen
+                    ? 'tc-gradient-bg text-white tc-shadow-glow'
+                    : 'text-[var(--tc-text-muted)] hover:text-[var(--tc-accent-cyan)] hover:bg-[var(--tc-surface-2)]'
+                }`}
+                aria-label={`${t.emojiButtonLabel} / ${t.stickerTabLabel}`}
+                aria-expanded={emojiPickerOpen}
+                title={`${t.emojiButtonLabel} / ${t.stickerTabLabel}`}
+              >
+                <Smile className="w-[19px] h-[19px]" />
               </button>
 
               <textarea

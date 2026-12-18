@@ -539,15 +539,31 @@ export default function App() {
     const hasSwSupport = typeof navigator !== 'undefined' && 'serviceWorker' in navigator;
     const hadInitialController = Boolean(hasSwSupport && navigator.serviceWorker.controller);
 
+    let reloadTriggered = false;
+    const triggerSafeReload = () => {
+      if (reloadTriggered) return;
+      try {
+        const lastReload = Number(window.sessionStorage.getItem('tajchat_sw_reload_ts') || '0');
+        if (Date.now() - lastReload < 10_000) return;
+        window.sessionStorage.setItem('tajchat_sw_reload_ts', String(Date.now()));
+      } catch {
+        // Ignore sessionStorage error
+      }
+      reloadTriggered = true;
+      window.location.reload();
+    };
+
     const updateSw = registerSW({
-      immediate: false,
+      immediate: true,
       onNeedRefresh() {
         setPwaUpdateAvailable(true);
+        void updateSw(true);
       },
       onRegisteredSW(_swUrl, registration) {
         swRegistrationRef.current = registration ?? null;
         if (registration?.waiting) {
           setPwaUpdateAvailable(true);
+          registration.waiting.postMessage({ type: 'SKIP_WAITING' });
         }
       },
     });
@@ -556,6 +572,7 @@ export default function App() {
     const onControllerChange = () => {
       if (hadInitialController) {
         setPwaUpdateAvailable(true);
+        triggerSafeReload();
       }
     };
     if (hasSwSupport) {

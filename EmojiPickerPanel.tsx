@@ -16,18 +16,29 @@ import {
   X,
 } from 'lucide-react';
 import { DigitalEmoji } from './DigitalEmoji';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from 'react';
 import {
   EMOJI_CATEGORY_ORDER,
   EMOJI_LIST,
+  SKIN_TONE_OPTIONS,
+  applyEmojiSkinTone,
+  getSavedEmojiSkinTone,
+  saveEmojiSkinTone,
   type EmojiCategoryId,
+  type EmojiSkinTone,
 } from '../utils/emojiHelpers';
-import { CURATED_STICKERS, type StickerDefinition } from '../utils/stickers';
+import {
+  CURATED_STICKERS,
+  STICKER_PACK_CATEGORIES,
+  type StickerDefinition,
+  type StickerPackCategory,
+} from '../utils/stickers';
 import type { TranslationDict } from '../i18n/translations';
 import type { CustomStickerItem } from '../types';
 import { StickerGraphic } from './StickerGraphic';
 
 type PickerModeTab = 'emoji' | 'sticker' | 'gif';
+const STICKER_PAGE_BATCH = 48;
 
 interface EmojiPickerPanelProps {
   t: TranslationDict;
@@ -38,6 +49,7 @@ interface EmojiPickerPanelProps {
   onSelectCustomSticker?: (sticker: CustomStickerItem) => void;
   onOpenStickerCreator?: () => void;
   onDeleteCustomSticker?: (stickerId: string) => void;
+  initialTab?: PickerModeTab;
   onClose?: () => void;
   className?: string;
 }
@@ -63,16 +75,33 @@ export function EmojiPickerPanel({
   onSelectCustomSticker,
   onOpenStickerCreator,
   onDeleteCustomSticker,
+  initialTab = 'emoji',
   onClose,
   className = '',
 }: EmojiPickerPanelProps) {
-  const [modeTab, setModeTab] = useState<PickerModeTab>('emoji');
+  const [modeTab, setModeTab] = useState<PickerModeTab>(initialTab);
   const [activeCategory, setActiveCategory] = useState<EmojiCategoryId>(() =>
     recentEmojis.length > 0 ? 'recent' : 'smileys',
   );
+  const [stickerPack, setStickerPack] = useState<StickerPackCategory>('all');
+  const [skinTone, setSkinTone] = useState<EmojiSkinTone>(() => getSavedEmojiSkinTone());
   const [search, setSearch] = useState('');
+  const [visibleStickerCount, setVisibleStickerCount] = useState(STICKER_PAGE_BATCH);
+  const gridScrollRef = useRef<HTMLDivElement | null>(null);
 
   const trimmedQuery = search.trim().toLowerCase();
+
+  useEffect(() => {
+    setVisibleStickerCount(STICKER_PAGE_BATCH);
+    if (gridScrollRef.current) {
+      gridScrollRef.current.scrollTop = 0;
+    }
+  }, [modeTab, stickerPack, trimmedQuery, activeCategory]);
+
+  function handleChangeSkinTone(nextTone: EmojiSkinTone) {
+    setSkinTone(nextTone);
+    saveEmojiSkinTone(nextTone);
+  }
 
   const displayedEmojis = useMemo(() => {
     if (trimmedQuery) {
@@ -80,40 +109,67 @@ export function EmojiPickerPanel({
         (item) =>
           item.keywords.toLowerCase().includes(trimmedQuery) ||
           item.emoji.includes(trimmedQuery),
-      ).map((item) => item.emoji);
+      ).map((item) => applyEmojiSkinTone(item, skinTone));
     }
 
     if (activeCategory === 'recent') {
       return recentEmojis;
     }
 
-    return EMOJI_LIST.filter((item) => item.category === activeCategory).map(
-      (item) => item.emoji,
+    return EMOJI_LIST.filter((item) => item.category === activeCategory).map((item) =>
+      applyEmojiSkinTone(item, skinTone),
     );
-  }, [activeCategory, recentEmojis, trimmedQuery]);
+  }, [activeCategory, recentEmojis, skinTone, trimmedQuery]);
 
   const displayedCustomStickers = useMemo(() => {
     if (modeTab !== 'sticker') return [];
+    if (!trimmedQuery && stickerPack !== 'all') return [];
     if (!trimmedQuery) return customStickers;
     return customStickers.filter((s) =>
       s.label.toLowerCase().includes(trimmedQuery),
     );
-  }, [customStickers, modeTab, trimmedQuery]);
+  }, [customStickers, modeTab, stickerPack, trimmedQuery]);
 
   const displayedStickers = useMemo(() => {
     const kind = modeTab === 'gif' ? 'gif' : 'sticker';
-    const pool = CURATED_STICKERS.filter((s) => s.kind === kind);
+    let pool = CURATED_STICKERS.filter((s) => s.kind === kind);
+    if (!trimmedQuery && stickerPack !== 'all') {
+      pool = pool.filter((s) => s.pack === stickerPack);
+    }
     if (!trimmedQuery) return pool;
     return pool.filter(
       (s) =>
         s.label.toLowerCase().includes(trimmedQuery) ||
         s.keywords.toLowerCase().includes(trimmedQuery),
     );
-  }, [modeTab, trimmedQuery]);
+  }, [modeTab, stickerPack, trimmedQuery]);
+
+  const visibleStickers = useMemo(
+    () => displayedStickers.slice(0, visibleStickerCount),
+    [displayedStickers, visibleStickerCount],
+  );
+  const hasMoreStickers = visibleStickers.length < displayedStickers.length;
+
+  function handleGridScroll(e: UIEvent<HTMLDivElement>) {
+    if (modeTab === 'emoji' || !hasMoreStickers) return;
+    const el = e.currentTarget;
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 140) {
+      setVisibleStickerCount((prev) => Math.min(displayedStickers.length, prev + STICKER_PAGE_BATCH));
+    }
+  }
+
+  const availablePacks = useMemo(() => {
+    if (modeTab === 'emoji') return [];
+    const kind = modeTab === 'gif' ? 'gif' : 'sticker';
+    const kindPool = CURATED_STICKERS.filter((s) => s.kind === kind);
+    return STICKER_PACK_CATEGORIES.filter(
+      (cat) => cat.id === 'all' || kindPool.some((s) => s.pack === cat.id),
+    );
+  }, [modeTab]);
 
   return (
     <div
-      className={`bg-[var(--tc-surface-elevated)] border border-[var(--tc-border-strong)] rounded-[22px] tc-shadow-card tc-screen-enter overflow-hidden flex flex-col ${className}`}
+      className={`bg-[var(--tc-surface-elevated)] border border-[var(--tc-border-strong)] rounded-[24px] tc-shadow-card tc-screen-enter overflow-hidden flex flex-col ${className}`}
       role="dialog"
       aria-label={t.emojiButtonLabel}
     >
@@ -122,19 +178,32 @@ export function EmojiPickerPanel({
         <div className="px-2.5 pt-2.5 pb-1.5 border-b border-[var(--tc-border)] flex items-center gap-1.5 bg-[var(--tc-surface-2)]">
           {(
             [
-              { id: 'emoji', label: t.emojiTabLabel, Icon: Smile },
-              { id: 'sticker', label: t.stickerTabLabel, Icon: Sparkles },
-              { id: 'gif', label: t.gifTabLabel, Icon: Film },
+              { id: 'emoji', label: t.emojiTabLabel, Icon: Smile, count: EMOJI_LIST.length },
+              {
+                id: 'sticker',
+                label: t.stickerTabLabel,
+                Icon: Sparkles,
+                count: CURATED_STICKERS.filter((s) => s.kind === 'sticker').length + customStickers.length,
+              },
+              {
+                id: 'gif',
+                label: t.gifTabLabel,
+                Icon: Film,
+                count: CURATED_STICKERS.filter((s) => s.kind === 'gif').length,
+              },
             ] as const
-          ).map(({ id, label, Icon }) => {
+          ).map(({ id, label, Icon, count }) => {
             const active = modeTab === id;
             return (
               <button
                 key={id}
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => setModeTab(id)}
-                className={`flex-1 min-h-[36px] px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer tc-press ${
+                onClick={() => {
+                  setModeTab(id);
+                  setStickerPack('all');
+                }}
+                className={`flex-1 min-h-[38px] px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer tc-press whitespace-nowrap ${
                   active
                     ? 'tc-gradient-bg text-white tc-shadow-glow'
                     : 'text-[var(--tc-text-muted)] hover:text-[var(--tc-text)] hover:bg-[var(--tc-surface)]'
@@ -142,6 +211,9 @@ export function EmojiPickerPanel({
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
                 <span>{label}</span>
+                <span className={`text-[10px] font-mono-tabular ${active ? 'opacity-85' : 'opacity-60'}`}>
+                  {count}
+                </span>
               </button>
             );
           })}
@@ -184,30 +256,81 @@ export function EmojiPickerPanel({
         )}
       </div>
 
-      {/* Category Tabs for Emoji mode */}
+      {/* Category Tabs + Skin Tone Bar for Emoji mode */}
       {modeTab === 'emoji' && !trimmedQuery && (
-        <div
-          className="flex items-center gap-1 px-2 py-1.5 border-b border-[var(--tc-border)] overflow-x-auto bg-[var(--tc-surface-2)]"
-          role="tablist"
-        >
-          {EMOJI_CATEGORY_ORDER.map((catId) => {
-            const isActive = activeCategory === catId;
+        <div className="border-b border-[var(--tc-border)] bg-[var(--tc-surface-2)]">
+          <div
+            className="flex items-center gap-1 px-2 py-1.5 overflow-x-auto"
+            role="tablist"
+          >
+            {EMOJI_CATEGORY_ORDER.map((catId) => {
+              const isActive = activeCategory === catId;
+              return (
+                <button
+                  key={catId}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => setActiveCategory(catId)}
+                  className={`min-h-[36px] px-2.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer tc-press ${
+                    isActive
+                      ? 'tc-gradient-bg text-white tc-shadow-glow'
+                      : 'text-[var(--tc-text-muted)] hover:text-[var(--tc-text)] hover:bg-[var(--tc-surface)]'
+                  }`}
+                >
+                  {CATEGORY_ICONS[catId]}
+                  <span>{t.emojiCategories[catId]}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {activeCategory === 'gestures' && (
+            <div className="px-2.5 pb-1.5 flex items-center justify-end gap-1">
+              {SKIN_TONE_OPTIONS.map((opt) => {
+                const selected = skinTone === opt.tone;
+                return (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => handleChangeSkinTone(opt.tone)}
+                    aria-label={opt.label}
+                    title={opt.label}
+                    className={`min-w-[30px] min-h-[30px] rounded-lg flex items-center justify-center transition-all cursor-pointer tc-press ${
+                      selected
+                        ? 'bg-[var(--tc-surface)] ring-2 ring-[var(--tc-accent-cyan)] shadow-xs scale-105'
+                        : 'opacity-70 hover:opacity-100 hover:bg-[var(--tc-surface)]'
+                    }`}
+                  >
+                    <DigitalEmoji emoji={opt.preview} size={18} />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Pack & Language Filter Bar for Sticker / GIF mode */}
+      {modeTab !== 'emoji' && !trimmedQuery && availablePacks.length > 1 && (
+        <div className="flex items-center gap-1 px-2 py-1.5 border-b border-[var(--tc-border)] bg-[var(--tc-surface-2)] overflow-x-auto">
+          {availablePacks.map((pack) => {
+            const active = stickerPack === pack.id;
             return (
               <button
-                key={catId}
+                key={pack.id}
                 type="button"
-                role="tab"
-                aria-selected={isActive}
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => setActiveCategory(catId)}
-                className={`min-h-[36px] px-2.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer tc-press ${
-                  isActive
+                onClick={() => setStickerPack(pack.id)}
+                className={`min-h-[32px] px-2.5 rounded-xl text-[11px] font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer tc-press ${
+                  active
                     ? 'tc-gradient-bg text-white tc-shadow-glow'
                     : 'text-[var(--tc-text-muted)] hover:text-[var(--tc-text)] hover:bg-[var(--tc-surface)]'
                 }`}
               >
-                {CATEGORY_ICONS[catId]}
-                <span>{t.emojiCategories[catId]}</span>
+                {pack.label}
               </button>
             );
           })}
@@ -215,7 +338,11 @@ export function EmojiPickerPanel({
       )}
 
       {/* Grid */}
-      <div className="h-56 sm:h-64 overflow-y-auto p-2">
+      <div
+        ref={gridScrollRef}
+        onScroll={handleGridScroll}
+        className="h-64 sm:h-72 overflow-y-auto p-2"
+      >
         {modeTab === 'emoji' ? (
           displayedEmojis.length === 0 ? (
             <div className="h-full flex items-center justify-center text-center px-4">
@@ -231,10 +358,10 @@ export function EmojiPickerPanel({
                   type="button"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => onSelectEmoji(emoji)}
-                  className="min-h-[44px] rounded-xl text-[24px] leading-none flex items-center justify-center hover:bg-[var(--tc-accent-cyan-soft)] tc-press cursor-pointer select-none"
+                  className="min-h-[44px] rounded-xl text-[24px] leading-none flex items-center justify-center hover:bg-[var(--tc-accent-cyan-soft)] hover:scale-110 transition-transform tc-press cursor-pointer select-none"
                   aria-label={emoji}
                 >
-                  <DigitalEmoji emoji={emoji} size={26} />
+                  <DigitalEmoji emoji={emoji} size={28} />
                 </button>
               ))}
             </div>
@@ -249,7 +376,7 @@ export function EmojiPickerPanel({
                   </div>
                 )}
                 <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                  {onOpenStickerCreator && !trimmedQuery && (
+                  {onOpenStickerCreator && !trimmedQuery && stickerPack === 'all' && (
                     <button
                       type="button"
                       onMouseDown={(e) => e.preventDefault()}
@@ -320,24 +447,43 @@ export function EmojiPickerPanel({
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                {displayedStickers.map((stk) => (
-                  <button
-                    key={stk.id}
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => onSelectSticker?.(stk)}
-                    className="flex flex-col items-center gap-1 p-1.5 rounded-2xl hover:bg-[var(--tc-surface-2)] transition-colors cursor-pointer tc-press"
-                    aria-label={stk.label}
-                    title={stk.label}
-                  >
-                    <StickerGraphic sticker={stk} size="md" />
-                    <span className="text-[11px] font-semibold text-[var(--tc-text-muted)] truncate max-w-full">
-                      {stk.label}
-                    </span>
-                  </button>
-                ))}
-              </div>
+              <>
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                  {visibleStickers.map((stk) => (
+                    <button
+                      key={stk.id}
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => onSelectSticker?.(stk)}
+                      className="flex flex-col items-center gap-1 p-1.5 rounded-2xl hover:bg-[var(--tc-surface-2)] hover:scale-[1.03] transition-transform cursor-pointer tc-press"
+                      aria-label={stk.label}
+                      title={stk.label}
+                    >
+                      <StickerGraphic sticker={stk} size="md" />
+                      <span className="text-[11px] font-semibold text-[var(--tc-text-muted)] truncate max-w-full">
+                        {stk.label}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+
+                {hasMoreStickers && (
+                  <div className="pt-1 flex justify-center">
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() =>
+                        setVisibleStickerCount((prev) =>
+                          Math.min(displayedStickers.length, prev + STICKER_PAGE_BATCH),
+                        )
+                      }
+                      className="min-h-[36px] px-4 rounded-xl bg-[var(--tc-surface-2)] hover:bg-[var(--tc-accent-cyan-soft)] text-xs font-bold text-[var(--tc-accent-cyan)] transition-colors cursor-pointer tc-press"
+                    >
+                      + {displayedStickers.length - visibleStickers.length}
+                    </button>
+                  </div>
+                )}
+              </>
             )}
           </div>
         )}
