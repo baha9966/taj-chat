@@ -819,12 +819,17 @@ export function toSelfUser(user: StoredUser): SelfUser {
 
 
 export function normalizeBirthday(value: unknown): string | null {
-if (value === null || value === undefined) return null;
-const raw = String(value).trim();
-if (!raw) return null;
-const isoMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
-if (isoMatch) return isoMatch[1] + "-" + isoMatch[2] + "-" + isoMatch[3];
-const dmyMatch = raw.match(/^(\d{2})./-./-$/);
-if (dmyMatch) return dmyMatch[3] + "-" + dmyMatch[2] + "-" + dmyMatch[1];
-return raw;
+  if (value === null || value === undefined) return null;
+  const raw = String(value).trim();
+  if (!raw) return null;
+  const parts = raw.split(/[-./]/);
+  if (parts.length === 3) {
+    if (parts[0].length === 4) {
+      return parts[0] + "-" + parts[1].padStart(2, "0") + "-" + parts[2].padStart(2, "0");
+    }
+    if (parts[2].length === 4) {
+      return parts[2] + "-" + parts[1].padStart(2, "0") + "-" + parts[0].padStart(2, "0");
+    }
+  }
+  return raw;
 }
