@@ -21,6 +21,7 @@ import {
   DEFAULT_NOTIFICATION_SETTINGS,
   maskPhone,
   normalizeAppearanceSettings,
+  normalizeBirthday,
   normalizeBusinessProfile,
   normalizeNotificationSettings,
   normalizePhone,
@@ -657,7 +658,7 @@ function isSecureRequest(req: Request): boolean {
     .toLowerCase()
     .split(',')[0]
     .trim();
-  return Boolean(req.secure || forwardedProto === 'https');
+  return Boolean(req.secure || req.protocol === 'https' || forwardedProto === 'https');
 }
 
 function isCrossSiteRequest(req: Request): boolean {
@@ -823,6 +824,7 @@ function toPublicUserForViewer(
   const canSeePresence = checkPrivacyAccess(privacy.showLastSeen, targetUser, viewerId);
   const canSeeAvatar = checkPrivacyAccess(privacy.showAvatar, targetUser, viewerId);
   const canSeeBio = checkPrivacyAccess(privacy.showBio, targetUser, viewerId);
+  const hideBirthday = viewerId !== targetUser.id && privacy.showBio === 'nobody';
   return {
     ...toPublicUser(targetUser, {
       ...(maskedPhone ? { maskedPhone } : {}),
@@ -830,6 +832,7 @@ function toPublicUserForViewer(
       hidePresence: !canSeePresence,
       hideAvatar: !canSeeAvatar,
       hideBio: !canSeeBio,
+      hideBirthday,
     }),
     isOnline: canSeePresence ? isUserOnline(targetUser.id) : false,
   };
@@ -1227,6 +1230,365 @@ async function startServer(): Promise<void> {
     res.json({ ok: true });
   });
 
+  // Online Weather Forecast (Open-Meteo proxy with met.no fallback, IP/city fallback, and 10-min cache)
+  const weatherCache = new Map<string, { expiresAt: number; data: Record<string, unknown> }>();
+  const weatherIpLimiter = new SlidingWindowLimiter(60 * 1000, 90);
+  const WEATHER_HEADERS = {
+    'User-Agent': 'TajChat/1.0 (+https://mytajchat.com)',
+    Accept: 'application/json',
+  };
+
+  function mapMetSymbolToWmo(symbol?: string): number {
+    const s = (symbol || '').toLowerCase();
+    if (!s) return 2;
+    if (s.includes('thunder')) return 95;
+    if (s.includes('snow') || s.includes('sleet')) return 71;
+    if (s.includes('rain') || s.includes('drizzle') || s.includes('shower')) return 61;
+    if (s.includes('fog')) return 45;
+    if (s.includes('cloudy') && !s.includes('partly')) return 3;
+    if (s.includes('partlycloudy') || s.includes('fair')) return 2;
+    if (s.includes('clearsky')) return 0;
+    return 2;
+  }
+
+  function isPrivateOrLocalIp(ip: string): boolean {
+    const clean = ip.replace(/^::ffff:/, '').trim();
+    if (!clean || clean === 'unknown' || clean === '::1' || clean === '127.0.0.1') return true;
+    if (clean.startsWith('10.') || clean.startsWith('192.168.') || clean.startsWith('169.254.')) return true;
+    const octets = clean.split('.');
+    if (octets.length === 4) {
+      const a = Number(octets[0]);
+      const b = Number(octets[1]);
+      if (a === 172 && b >= 16 && b <= 31) return true;
+      if (a === 100 && b >= 64 && b <= 127) return true;
+    }
+    const lower = clean.toLowerCase();
+    if (lower.startsWith('fc') || lower.startsWith('fd') || lower.startsWith('fe80:')) return true;
+    return false;
+  }
+
+  app.get('/api/weather', async (req: Request, res: Response) => {
+    try {
+      const gate = weatherIpLimiter.check(getClientIp(req));
+      if (!gate.allowed) {
+        res.status(429).json({ error: 'RATE_LIMIT_EXCEEDED', retryAfterSec: gate.retryAfterSec });
+        return;
+      }
+      weatherIpLimiter.record(getClientIp(req));
+
+      const latRaw = typeof req.query.lat === 'string' ? Number(req.query.lat) : NaN;
+      const lonRaw = typeof req.query.lon === 'string' ? Number(req.query.lon) : NaN;
+      const explicitCity = typeof req.query.city === 'string' ? req.query.city.trim().slice(0, 80) : '';
+      const langParam =
+        req.query.lang === 'en' ? 'en' : req.query.lang === 'zh' ? 'zh' : 'ru';
+
+      let lat = Number.isFinite(latRaw) && latRaw >= -90 && latRaw <= 90 ? latRaw : NaN;
+      let lon = Number.isFinite(lonRaw) && lonRaw >= -180 && lonRaw <= 180 ? lonRaw : NaN;
+      let city = explicitCity;
+
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+        const clientIp = getClientIp(req).replace(/^::ffff:/, '').trim();
+        if (!isPrivateOrLocalIp(clientIp) && /^[0-9a-fA-F:.]+$/.test(clientIp)) {
+          try {
+            const geoCtrl = new AbortController();
+            const geoTimer = setTimeout(() => geoCtrl.abort(), 1600);
+            const geoRes = await fetch(
+              `https://get.geojs.io/v1/ip/geo/${encodeURIComponent(clientIp)}.json`,
+              { signal: geoCtrl.signal },
+            );
+            clearTimeout(geoTimer);
+            if (geoRes.ok) {
+              const geo = (await geoRes.json().catch(() => null)) as {
+                latitude?: string;
+                longitude?: string;
+                city?: string;
+              } | null;
+              const gLat = geo?.latitude ? Number(geo.latitude) : NaN;
+              const gLon = geo?.longitude ? Number(geo.longitude) : NaN;
+              if (Number.isFinite(gLat) && Number.isFinite(gLon)) {
+                lat = gLat;
+                lon = gLon;
+                if (!city && typeof geo?.city === 'string' && geo.city.trim()) {
+                  city = geo.city.trim().slice(0, 80);
+                }
+              }
+            }
+          } catch {
+            // Ignore IP geo failure and fall back cleanly
+          }
+        }
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+          lat = 38.5598;
+          lon = 68.787;
+          if (!city) city = 'Душанбе';
+        }
+      }
+
+      if (!city) {
+        try {
+          const revCtrl = new AbortController();
+          const revTimer = setTimeout(() => revCtrl.abort(), 1600);
+          const revRes = await fetch(
+            `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(
+              lat.toFixed(4),
+            )}&longitude=${encodeURIComponent(lon.toFixed(4))}&localityLanguage=${encodeURIComponent(langParam)}`,
+            { signal: revCtrl.signal },
+          );
+          clearTimeout(revTimer);
+          if (revRes.ok) {
+            const rev = (await revRes.json().catch(() => null)) as {
+              city?: string;
+              locality?: string;
+            } | null;
+            city = (rev?.city || rev?.locality || '').trim().slice(0, 80);
+          }
+        } catch {
+          // Fallback to coordinate label below
+        }
+      }
+
+      const cacheKey = `${lat.toFixed(2)}:${lon.toFixed(2)}:${city || ''}`;
+      const cached = weatherCache.get(cacheKey);
+      if (cached && cached.expiresAt > Date.now()) {
+        res.json({ weather: cached.data });
+        return;
+      }
+
+      const meteoUrl =
+        `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat.toFixed(4))}` +
+        `&longitude=${encodeURIComponent(lon.toFixed(4))}` +
+        `&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m,is_day` +
+        `&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=4`;
+      type MeteoForecastResponse = {
+        current?: {
+          temperature_2m?: number;
+          apparent_temperature?: number;
+          weather_code?: number;
+          wind_speed_10m?: number;
+          relative_humidity_2m?: number;
+          is_day?: number;
+        };
+        daily?: {
+          time?: string[];
+          weather_code?: number[];
+          temperature_2m_max?: number[];
+          temperature_2m_min?: number[];
+        };
+      };
+      let meteo: MeteoForecastResponse | null = null;
+
+      try {
+        const weatherCtrl = new AbortController();
+        const weatherTimer = setTimeout(() => weatherCtrl.abort(), 4500);
+        const meteoRes = await fetch(meteoUrl, {
+          signal: weatherCtrl.signal,
+          headers: WEATHER_HEADERS,
+        });
+        clearTimeout(weatherTimer);
+        if (meteoRes.ok) {
+          meteo = (await meteoRes.json().catch(() => null)) as MeteoForecastResponse | null;
+        }
+      } catch {
+        meteo = null;
+      }
+
+      let data: Record<string, unknown> | null = null;
+
+      if (meteo?.current && typeof meteo.current.temperature_2m === 'number') {
+        const dailyTimes = Array.isArray(meteo.daily?.time) ? meteo.daily!.time! : [];
+        const dailyCodes = Array.isArray(meteo.daily?.weather_code) ? meteo.daily!.weather_code! : [];
+        const dailyMax = Array.isArray(meteo.daily?.temperature_2m_max) ? meteo.daily!.temperature_2m_max! : [];
+        const dailyMin = Array.isArray(meteo.daily?.temperature_2m_min) ? meteo.daily!.temperature_2m_min! : [];
+
+        const daily = dailyTimes.slice(0, 4).map((date, idx) => ({
+          date,
+          weatherCode: typeof dailyCodes[idx] === 'number' ? dailyCodes[idx] : 0,
+          tempMax: Math.round(typeof dailyMax[idx] === 'number' ? dailyMax[idx] : meteo!.current!.temperature_2m!),
+          tempMin: Math.round(typeof dailyMin[idx] === 'number' ? dailyMin[idx] : meteo!.current!.temperature_2m!),
+        }));
+
+        data = {
+          city: city || `${lat.toFixed(2)}, ${lon.toFixed(2)}`,
+          latitude: lat,
+          longitude: lon,
+          temperature: Math.round(meteo.current.temperature_2m),
+          apparentTemperature: Math.round(
+            typeof meteo.current.apparent_temperature === 'number'
+              ? meteo.current.apparent_temperature
+              : meteo.current.temperature_2m,
+          ),
+          humidity: Math.round(
+            typeof meteo.current.relative_humidity_2m === 'number'
+              ? meteo.current.relative_humidity_2m
+              : 0,
+          ),
+          windSpeed: Math.round(
+            typeof meteo.current.wind_speed_10m === 'number' ? meteo.current.wind_speed_10m : 0,
+          ),
+          weatherCode: typeof meteo.current.weather_code === 'number' ? meteo.current.weather_code : 0,
+          isDay: meteo.current.is_day !== 0,
+          daily,
+          fetchedAt: new Date().toISOString(),
+        };
+      } else {
+        // Backup online provider: MET Norway Locationforecast
+        try {
+          const metCtrl = new AbortController();
+          const metTimer = setTimeout(() => metCtrl.abort(), 4500);
+          const metRes = await fetch(
+            `https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${encodeURIComponent(
+              lat.toFixed(4),
+            )}&lon=${encodeURIComponent(lon.toFixed(4))}`,
+            {
+              signal: metCtrl.signal,
+              headers: {
+                'User-Agent': 'TajChat/1.0 (support@mytajchat.com)',
+                Accept: 'application/json',
+              },
+            },
+          );
+          clearTimeout(metTimer);
+          if (metRes.ok) {
+            const metJson = (await metRes.json().catch(() => null)) as {
+              properties?: {
+                timeseries?: Array<{
+                  time?: string;
+                  data?: {
+                    instant?: {
+                      details?: {
+                        air_temperature?: number;
+                        relative_humidity?: number;
+                        wind_speed?: number;
+                      };
+                    };
+                    next_1_hours?: { summary?: { symbol_code?: string } };
+                    next_6_hours?: { summary?: { symbol_code?: string } };
+                  };
+                }>;
+              };
+            } | null;
+            const series = metJson?.properties?.timeseries || [];
+            const first = series[0];
+            const temp = first?.data?.instant?.details?.air_temperature;
+            if (typeof temp === 'number') {
+              const byDay = new Map<string, { temps: number[]; codes: number[] }>();
+              for (const item of series) {
+                const day = typeof item.time === 'string' ? item.time.slice(0, 10) : '';
+                const tVal = item.data?.instant?.details?.air_temperature;
+                if (!day || typeof tVal !== 'number') continue;
+                const entry = byDay.get(day) || { temps: [], codes: [] };
+                entry.temps.push(tVal);
+                const sym =
+                  item.data?.next_6_hours?.summary?.symbol_code ||
+                  item.data?.next_1_hours?.summary?.symbol_code;
+                if (sym) entry.codes.push(mapMetSymbolToWmo(sym));
+                byDay.set(day, entry);
+              }
+              const daily = Array.from(byDay.entries())
+                .slice(0, 4)
+                .map(([date, agg]) => ({
+                  date,
+                  weatherCode: agg.codes[Math.floor(agg.codes.length / 2)] ?? 2,
+                  tempMax: Math.round(Math.max(...agg.temps)),
+                  tempMin: Math.round(Math.min(...agg.temps)),
+                }));
+              const curSymbol =
+                first.data?.next_1_hours?.summary?.symbol_code ||
+                first.data?.next_6_hours?.summary?.symbol_code;
+              const windMs = first.data?.instant?.details?.wind_speed ?? 0;
+              data = {
+                city: city || `${lat.toFixed(2)}, ${lon.toFixed(2)}`,
+                latitude: lat,
+                longitude: lon,
+                temperature: Math.round(temp),
+                apparentTemperature: Math.round(temp),
+                humidity: Math.round(first.data?.instant?.details?.relative_humidity ?? 0),
+                windSpeed: Math.round(windMs * 3.6),
+                weatherCode: mapMetSymbolToWmo(curSymbol),
+                isDay: true,
+                daily,
+                fetchedAt: new Date().toISOString(),
+              };
+            }
+          }
+        } catch {
+          // handled below
+        }
+      }
+
+      if (!data) {
+        res.status(502).json({ error: 'WEATHER_UNAVAILABLE' });
+        return;
+      }
+
+      if (weatherCache.size > 400) {
+        const oldestKey = weatherCache.keys().next().value;
+        if (oldestKey) weatherCache.delete(oldestKey);
+      }
+      weatherCache.set(cacheKey, { expiresAt: Date.now() + 10 * 60 * 1000, data });
+      res.json({ weather: data });
+    } catch {
+      res.status(502).json({ error: 'WEATHER_UNAVAILABLE' });
+    }
+  });
+
+  app.get('/api/weather/search', async (req: Request, res: Response) => {
+    const gate = weatherIpLimiter.check(getClientIp(req));
+    if (!gate.allowed) {
+      res.status(429).json({ error: 'RATE_LIMIT_EXCEEDED', retryAfterSec: gate.retryAfterSec });
+      return;
+    }
+    weatherIpLimiter.record(getClientIp(req));
+
+    const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 60) : '';
+    const langParam = req.query.lang === 'en' ? 'en' : req.query.lang === 'zh' ? 'zh' : 'ru';
+    if (q.length < 2) {
+      res.json({ results: [] });
+      return;
+    }
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 3500);
+      const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
+        q,
+      )}&count=6&language=${encodeURIComponent(langParam)}&format=json`;
+      const geoRes = await fetch(url, { signal: ctrl.signal, headers: WEATHER_HEADERS });
+      clearTimeout(timer);
+      if (!geoRes.ok) {
+        res.json({ results: [] });
+        return;
+      }
+      const parsed = (await geoRes.json().catch(() => null)) as {
+        results?: Array<{
+          id?: number;
+          name?: string;
+          country?: string;
+          admin1?: string;
+          latitude?: number;
+          longitude?: number;
+        }>;
+      } | null;
+      const results = (parsed?.results || [])
+        .filter(
+          (item) =>
+            typeof item.name === 'string' &&
+            typeof item.latitude === 'number' &&
+            typeof item.longitude === 'number',
+        )
+        .map((item, idx) => ({
+          id: typeof item.id === 'number' ? item.id : idx + 1,
+          name: item.name!,
+          country: typeof item.country === 'string' ? item.country : '',
+          ...(typeof item.admin1 === 'string' && item.admin1 ? { admin1: item.admin1 } : {}),
+          latitude: item.latitude!,
+          longitude: item.longitude!,
+        }));
+      res.json({ results });
+    } catch {
+      res.json({ results: [] });
+    }
+  });
+
   app.get('/api/release/config', (_req, res) => {
     const supportEmail = (process.env.SUPPORT_EMAIL || 'support@tajchat.app').trim();
     const appPublicUrl = (process.env.APP_URL || '').trim();
@@ -1289,6 +1651,7 @@ async function startServer(): Promise<void> {
         typeof req.body?.secondaryPhone === 'string' ? req.body.secondaryPhone : '';
       const passwordRaw = typeof req.body?.password === 'string' ? req.body.password : '';
       const bioRaw = typeof req.body?.bio === 'string' ? req.body.bio : '';
+      const birthdayRaw = typeof req.body?.birthday === 'string' ? req.body.birthday.trim() : '';
 
       const username = usernameRaw.trim().toLowerCase().replace(/^@+/, '');
       const displayName = displayNameRaw.trim();
@@ -1296,6 +1659,7 @@ async function startServer(): Promise<void> {
       const secondaryTrimmed = secondaryPhoneRaw.trim();
       const secondaryPhone = secondaryTrimmed ? normalizePhone(secondaryTrimmed) : null;
       const bio = bioRaw.trim().slice(0, 200);
+      const normalizedBirthday = birthdayRaw ? normalizeBirthday(birthdayRaw) : undefined;
 
       if (!/^[a-z0-9_]{3,24}$/.test(username)) {
         res.status(400).json({ error: 'INVALID_USERNAME' });
@@ -1303,6 +1667,10 @@ async function startServer(): Promise<void> {
       }
       if (displayName.length < 1 || displayName.length > 60) {
         res.status(400).json({ error: 'INVALID_DISPLAY_NAME' });
+        return;
+      }
+      if (birthdayRaw && !normalizedBirthday) {
+        res.status(400).json({ error: 'INVALID_BIRTHDAY' });
         return;
       }
       if (!phone) {
@@ -1352,6 +1720,7 @@ async function startServer(): Promise<void> {
         allowFindByPhone: true,
         notificationSettings: { ...DEFAULT_NOTIFICATION_SETTINGS },
         bio,
+        ...(normalizedBirthday ? { birthday: normalizedBirthday } : {}),
         avatarUrl: '',
         avatarColor: pickAvatarColor(username),
         passwordHash: hashPassword(passwordRaw),
@@ -1846,6 +2215,7 @@ async function startServer(): Promise<void> {
     }
 
     void db.touchUserSession(session.jti, new Date().toISOString());
+    setSessionCookie(req, res, token);
     res.json({
       token,
       user: await toEnrichedSelfUser(user),
@@ -1863,6 +2233,7 @@ async function startServer(): Promise<void> {
     const patch: {
       displayName?: string;
       bio?: string;
+      birthday?: string;
       avatarUrl?: string;
       secondaryPhone?: string;
       allowFindByPhone?: boolean;
@@ -1882,6 +2253,19 @@ async function startServer(): Promise<void> {
     }
     if (typeof req.body?.bio === 'string') {
       patch.bio = req.body.bio.trim().slice(0, 200);
+    }
+    if (typeof req.body?.birthday === 'string') {
+      const rawBday = req.body.birthday.trim();
+      if (!rawBday) {
+        patch.birthday = '';
+      } else {
+        const normalizedBday = normalizeBirthday(rawBday);
+        if (!normalizedBday) {
+          res.status(400).json({ error: 'INVALID_BIRTHDAY' });
+          return;
+        }
+        patch.birthday = normalizedBday;
+      }
     }
     if (typeof req.body?.avatarUrl === 'string') {
       const url = req.body.avatarUrl.trim();
@@ -2008,6 +2392,7 @@ async function startServer(): Promise<void> {
     if (
       patch.secondaryPhone !== undefined ||
       patch.displayName !== undefined ||
+      patch.birthday !== undefined ||
       patch.avatarUrl !== undefined ||
       patch.bio !== undefined ||
       patch.privacySettings !== undefined
