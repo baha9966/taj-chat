@@ -6,6 +6,7 @@ import fs from 'fs';
 import http from 'http';
 import path from 'path';
 import { WebSocket, WebSocketServer } from 'ws';
+import { ALL_SHARED_STICKERS } from './shared/stickerCatalog.ts';
 import {
   createSessionToken,
   DUMMY_PASSWORD_HASH,
@@ -1137,24 +1138,9 @@ async function enrichChat(chat: StoredChat, viewerId: string) {
   };
 }
 
-const VALID_STICKER_LABELS = new Map<string, string>([
-  ['stk-salom-sun', 'Салом!'],
-  ['stk-pamir-tea', 'Чойхона'],
-  ['stk-rakhmats', 'Раҳмат!'],
-  ['stk-love-heart', 'Дӯст медорам'],
-  ['stk-super-star', 'Зӯр!'],
-  ['stk-laugh-tears', 'Ха-ха!'],
-  ['stk-pamir-peak', 'Помир'],
-  ['stk-sleep-moon', 'Шаби хуш'],
-  ['gif-party-boom', 'Ура!'],
-  ['gif-heart-pulse', 'Пульс'],
-  ['gif-rocket-go', 'Погнали!'],
-  ['gif-fire-mode', 'Огонь!'],
-  ['gif-thumbs-ok', 'Принято!'],
-  ['gif-coffee-chill', 'Перерыв'],
-  ['gif-mind-blown', 'Вау!'],
-  ['gif-crown-king', 'Легенда'],
-]);
+const VALID_STICKER_LABELS = new Map<string, string>(
+  ALL_SHARED_STICKERS.map((s) => [s.id, s.label]),
+);
 
 function isChatAdmin(chat: StoredChat, userId: string): boolean {
   return (
