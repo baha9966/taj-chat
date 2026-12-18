@@ -823,8 +823,8 @@ if (value === null || value === undefined) return null;
 const raw = String(value).trim();
 if (!raw) return null;
 const isoMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
-if (isoMatch) return ${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]};
+if (isoMatch) return isoMatch[1] + "-" + isoMatch[2] + "-" + isoMatch[3];
 const dmyMatch = raw.match(/^(\d{2})./-./-$/);
-if (dmyMatch) return ${dmyMatch[3]}-${dmyMatch[2]}-${dmyMatch[1]};
+if (dmyMatch) return dmyMatch[3] + "-" + dmyMatch[2] + "-" + dmyMatch[1];
 return raw;
 }
