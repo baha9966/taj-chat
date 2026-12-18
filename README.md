@@ -1,20 +1,35 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Taj Chat
 
-# Run and deploy your AI Studio app
+Многоязычный веб-мессенджер (PWA + WebSocket + WebRTC) с поддержкой таджикского, русского, узбекского и английского языков.
 
-This contains everything you need to run your app locally.
+## Основные возможности
 
-View your app in AI Studio: https://ai.studio/apps/4615343b-9b42-4191-9e8b-9ba5db61b10a
+- Личные и групповые чаты, сообщества, каналы и статусы/истории.
+- Голосовые сообщения, видеокружки, обмен файлами, опросы и пересылка сообщений.
+- Аудио- и видеозвонки на базе WebRTC (с поддержкой TURN).
+- 300+ эмодзи и 349 стикеров/GIF на таджикском, русском, узбекском и английском языках, свайп для ответа и удаления.
+- Перевод сообщений и голосовая расшифровка через серверный API.
+- Установка как PWA на телефон и компьютер с push-уведомлениями.
 
-## Run Locally
+## Быстрый старт (локально)
 
-**Prerequisites:**  Node.js
+Требуется **Node.js 22+**.
 
+```bash
+npm install
+cp .env.example .env
+npm run generate:keys
+npm run dev
+```
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+Приложение откроется на `http://localhost:3000`.
+
+## Сборка и запуск в продакшене
+
+```bash
+npm run build
+npm start
+```
+
+Подробная инструкция по деплою (Docker Compose + Caddy HTTPS, Railway, Cloud Run, S3/R2, SMS/Telegram Gateway и TURN) — в [`DEPLOY.md`](./DEPLOY.md).  
+Инструкция по мобильному релизу (PWA / Android / iOS) — в [`MOBILE_RELEASE.md`](./MOBILE_RELEASE.md).
