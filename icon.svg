@@ -1,0 +1,60 @@
+<svg width="512" height="512" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="tc-bg-grad" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4F46E5" />
+      <stop offset="45%" stop-color="#7C3AED" />
+      <stop offset="78%" stop-color="#C026D3" />
+      <stop offset="100%" stop-color="#EC4899" />
+    </linearGradient>
+    <radialGradient id="tc-cyan-glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(50 14) rotate(135) scale(36)">
+      <stop offset="0%" stop-color="#22D3EE" stop-opacity="0.55" />
+      <stop offset="100%" stop-color="#22D3EE" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="tc-back-bubble" x1="27" y1="12" x2="52" y2="35" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#67E8F9" />
+      <stop offset="100%" stop-color="#06B6D4" />
+    </linearGradient>
+    <linearGradient id="tc-plane-grad" x1="20" y1="27" x2="36" y2="41" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6D28D9" />
+      <stop offset="100%" stop-color="#DB2777" />
+    </linearGradient>
+  </defs>
+
+  <rect width="64" height="64" rx="18" fill="url(#tc-bg-grad)" />
+  <rect width="64" height="64" rx="18" fill="url(#tc-cyan-glow)" />
+  <rect x="1" y="1" width="62" height="62" rx="17" stroke="rgba(255,255,255,0.24)" stroke-width="2" />
+
+  <!-- Secondary language bubble (top-right, cyan) -->
+  <path
+    d="M28 18.5C28 14.91 30.91 12 34.5 12H45.5C49.09 12 52 14.91 52 18.5V26.5C52 30.09 49.09 33 45.5 33H44.2V36.8C44.2 37.45 43.45 37.82 42.94 37.41L37.4 33H34.5C30.91 33 28 30.09 28 26.5V18.5Z"
+    fill="url(#tc-back-bubble)"
+  />
+  <rect x="34" y="19" width="12" height="2.4" rx="1.2" fill="#FFFFFF" fill-opacity="0.92" />
+  <rect x="34" y="23.8" width="8.5" height="2.4" rx="1.2" fill="#FFFFFF" fill-opacity="0.72" />
+
+  <!-- Primary chat bubble shadow -->
+  <path
+    d="M12 29C12 24.58 15.58 21 20 21H36C40.42 21 44 24.58 44 29V38.5C44 42.92 40.42 46.5 36 46.5H23.2L15.6 52.3C14.84 52.88 13.75 52.34 13.75 51.38V45.9C12.66 44.5 12 42.73 12 40.8V29Z"
+    fill="#1E1038"
+    fill-opacity="0.22"
+    transform="translate(0 1.6)"
+  />
+
+  <!-- Primary chat bubble (bottom-left, crisp white) -->
+  <path
+    d="M12 29C12 24.58 15.58 21 20 21H36C40.42 21 44 24.58 44 29V38.5C44 42.92 40.42 46.5 36 46.5H23.2L15.6 52.3C14.84 52.88 13.75 52.34 13.75 51.38V45.9C12.66 44.5 12 42.73 12 40.8V29Z"
+    fill="#FFFFFF"
+  />
+
+  <!-- Fast send paper-plane inside primary bubble -->
+  <path
+    d="M19.8 33.4L35.4 27.2C36.32 26.83 37.23 27.72 36.88 28.65L31.4 41.3C31.01 42.2 29.74 42.22 29.32 41.34L27.1 36.65L22.3 35.15C21.33 34.85 18.88 33.77 19.8 33.4Z"
+    fill="url(#tc-plane-grad)"
+  />
+  <path
+    d="M27.1 36.65L33.9 29.6"
+    stroke="#FFFFFF"
+    stroke-width="1.6"
+    stroke-linecap="round"
+  />
+</svg>

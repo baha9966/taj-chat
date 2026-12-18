@@ -10,6 +10,7 @@ export interface UserPublic {
   username: string;
   displayName: string;
   bio: string;
+  birthday?: string;
   avatarUrl: string;
   avatarColor: string;
   maskedPhone?: string;
@@ -503,5 +504,35 @@ export interface QueuedOutgoingMessage {
   replyTo?: MessageReplyRef;
   createdAt: string;
   status: 'queued' | 'sending' | 'failed';
+}
+
+export interface WeatherDayForecast {
+  date: string;
+  weatherCode: number;
+  tempMax: number;
+  tempMin: number;
+}
+
+export interface WeatherForecastData {
+  city: string;
+  latitude: number;
+  longitude: number;
+  temperature: number;
+  apparentTemperature: number;
+  humidity: number;
+  windSpeed: number;
+  weatherCode: number;
+  isDay: boolean;
+  daily: WeatherDayForecast[];
+  fetchedAt: string;
+}
+
+export interface WeatherCityResult {
+  id: number;
+  name: string;
+  country: string;
+  admin1?: string;
+  latitude: number;
+  longitude: number;
 }
 

@@ -332,6 +332,7 @@ export class FileDatabaseAdapter implements DatabaseAdapter {
         StoredUser,
         | 'displayName'
         | 'bio'
+        | 'birthday'
         | 'avatarUrl'
         | 'lastSeenAt'
         | 'phone'
@@ -356,6 +357,10 @@ export class FileDatabaseAdapter implements DatabaseAdapter {
     const idx = this.state.users.findIndex((u) => u.id === id);
     if (idx === -1) return null;
     const nextPatch = { ...patch };
+    if (typeof nextPatch.birthday === 'string') {
+      const cleanedBday = nextPatch.birthday.trim();
+      nextPatch.birthday = cleanedBday || undefined;
+    }
     if (typeof nextPatch.phone === 'string' && nextPatch.phone.trim()) {
       nextPatch.phone = normalizePhone(nextPatch.phone) || nextPatch.phone;
     }

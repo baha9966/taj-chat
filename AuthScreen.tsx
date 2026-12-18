@@ -15,6 +15,7 @@ import { normalizePhone } from '../utils/phone';
 import { InstallAppModal } from './InstallAppModal';
 import { LegalDocsView, type LegalDocTab } from './LegalDocsView';
 import { TajChatLogo } from './TajChatLogo';
+import { WeatherBar } from './WeatherWidget';
 
 interface AuthScreenProps {
   lang: Language;
@@ -32,6 +33,7 @@ export function AuthScreen({ lang, onChangeLang, t, onAuthenticated }: AuthScree
   const [secondaryPhone, setSecondaryPhone] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [bio, setBio] = useState('');
+  const [birthday, setBirthday] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -162,6 +164,7 @@ export function AuthScreen({ lang, onChangeLang, t, onAuthenticated }: AuthScree
             : {}),
           password,
           bio,
+          ...(birthday.trim() ? { birthday: birthday.trim() } : {}),
         });
         onAuthenticated(res.user);
       } catch (err) {
@@ -276,7 +279,8 @@ export function AuthScreen({ lang, onChangeLang, t, onAuthenticated }: AuthScree
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap justify-end">
+          <WeatherBar lang={lang} t={t} compactPill />
           {!isStandalone && (
             <button
               type="button"
@@ -505,6 +509,20 @@ export function AuthScreen({ lang, onChangeLang, t, onAuthenticated }: AuthScree
                           onChange={(e) => setBio(e.target.value)}
                           placeholder={t.bioPlaceholder}
                           className="w-full min-h-[48px] px-4 rounded-2xl bg-[var(--tc-input)] border border-[var(--tc-border)] text-sm text-[var(--tc-text)] placeholder:text-[var(--tc-text-subtle)] focus:outline-none focus:border-[var(--tc-accent-cyan)] focus:ring-2 focus:ring-[var(--tc-accent-cyan-soft)] transition-colors"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-[var(--tc-text-muted)] mb-1.5">
+                          {t.birthdayLabel}
+                        </label>
+                        <input
+                          type="date"
+                          min="1900-01-01"
+                          max={new Date().toISOString().slice(0, 10)}
+                          value={birthday}
+                          onChange={(e) => setBirthday(e.target.value)}
+                          className="w-full min-h-[48px] px-4 rounded-2xl bg-[var(--tc-input)] border border-[var(--tc-border)] text-sm text-[var(--tc-text)] focus:outline-none focus:border-[var(--tc-accent-cyan)] focus:ring-2 focus:ring-[var(--tc-accent-cyan-soft)] transition-colors"
                         />
                       </div>
                     </>

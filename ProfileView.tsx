@@ -182,6 +182,7 @@ export function ProfileView({
   const [displayName, setDisplayName] = useState(user.displayName);
   const [allowFindByPhone, setAllowFindByPhone] = useState(user.allowFindByPhone !== false);
   const [bio, setBio] = useState(user.bio);
+  const [birthday, setBirthday] = useState(user.birthday || '');
   const [avatarUrl, setAvatarUrl] = useState(user.avatarUrl);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
@@ -358,6 +359,10 @@ export function ProfileView({
   useEffect(() => {
     setSecondaryPhoneInput(user.secondaryPhone || '');
   }, [user.secondaryPhone]);
+
+  useEffect(() => {
+    setBirthday(user.birthday || '');
+  }, [user.birthday]);
 
   useEffect(() => {
     if (user.notificationSettings) {
@@ -544,6 +549,7 @@ export function ProfileView({
       const res = await updateMyProfile({
         displayName,
         bio,
+        birthday,
         avatarUrl,
         allowFindByPhone,
       });
@@ -857,6 +863,20 @@ export function ProfileView({
                 onChange={(e) => setBio(e.target.value)}
                 placeholder={t.bioPlaceholder}
                 className="w-full px-4 py-3 rounded-2xl bg-[var(--tc-input)] border border-[var(--tc-border)] text-sm text-[var(--tc-text)] placeholder:text-[var(--tc-text-subtle)] focus:outline-none focus:border-[var(--tc-accent-cyan)] focus:ring-2 focus:ring-[var(--tc-accent-cyan-soft)] resize-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[var(--tc-text-muted)] mb-1.5">
+                {t.birthdayLabel}
+              </label>
+              <input
+                type="date"
+                min="1900-01-01"
+                max={new Date().toISOString().slice(0, 10)}
+                value={birthday}
+                onChange={(e) => setBirthday(e.target.value)}
+                className="w-full min-h-[46px] px-4 rounded-2xl bg-[var(--tc-input)] border border-[var(--tc-border)] text-sm text-[var(--tc-text)] focus:outline-none focus:border-[var(--tc-accent-cyan)] focus:ring-2 focus:ring-[var(--tc-accent-cyan-soft)]"
               />
             </div>
 

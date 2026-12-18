@@ -22,6 +22,7 @@ import {
   Flame,
   FolderOpen,
   Forward,
+  Gift,
   ImagePlus,
   Info,
   Languages,
@@ -32,6 +33,7 @@ import {
   Megaphone,
   Mic,
   Paperclip,
+  PartyPopper,
   Pencil,
   Phone,
   PhoneCall,
@@ -100,6 +102,7 @@ import {
   splitTextWithEmojis,
 } from '../utils/emojiHelpers';
 import { exportChatHistory } from '../utils/chatExport';
+import { getDaysUntilBirthday } from '../utils/birthdays';
 import { playOutgoingMessageSound } from '../utils/soundEngine';
 import type { StickerDefinition } from '../utils/stickers';
 import { DigitalEmoji } from './DigitalEmoji';
@@ -175,6 +178,8 @@ interface ChatWindowProps {
   onQueueOfflineMessage?: (payload: { chatId: string; text: string; replyTo?: MessageReplyRef }) => void;
   onRetryQueuedMessage?: (localId: string) => void;
   onRemoveQueuedMessage?: (localId: string) => void;
+  peerBirthday?: string;
+  onCongratulateBirthday?: (user: UserPublic) => void;
 }
 
 function getChatTitle(chat: ChatSummary, currentUserId: string, t: TranslationDict): string {
@@ -544,6 +549,8 @@ export function ChatWindow({
   onQueueOfflineMessage,
   onRetryQueuedMessage,
   onRemoveQueuedMessage,
+  peerBirthday,
+  onCongratulateBirthday,
 }: ChatWindowProps) {
   const [messages, setMessages] = useState<MessageItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -674,6 +681,17 @@ export function ChatWindow({
   const reactionBarRef = useRef<HTMLDivElement | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
   const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const [swipedOpenMsgId, setSwipedOpenMsgId] = useState<string | null>(null);
+  const [activeSwipe, setActiveSwipe] = useState<{ msgId: string; offsetX: number } | null>(null);
+  const swipeDragRef = useRef<{
+    msgId: string;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    baseOffset: number;
+    locked: 'none' | 'horizontal' | 'vertical';
+  } | null>(null);
+  const suppressSwipeClickUntilRef = useRef<number>(0);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const messageElementsRef = useRef<Record<string, HTMLDivElement | null>>({});
   const highlightTimerRef = useRef<number | null>(null);
@@ -781,6 +799,9 @@ export function ChatWindow({
     setContactPickerOpen(false);
     setBusinessModalUserId(null);
     setQuickReplyQuery(null);
+    setSwipedOpenMsgId(null);
+    setActiveSwipe(null);
+    swipeDragRef.current = null;
 
     fetchMessages(chat.id)
       .then((res) => {
@@ -2144,14 +2165,19 @@ export function ChatWindow({
   async function handleDeleteMessage(msgId: string) {
     setReactionTargetMsgId(null);
     setReactionFullPickerMsgId(null);
+    setSwipedOpenMsgId((prev) => (prev === msgId ? null : prev));
+    setActiveSwipe((prev) => (prev?.msgId === msgId ? null : prev));
+    swipeDragRef.current = null;
+    const prevSnapshot = messages;
+    setMessages((prev) => prev.filter((m) => m.id !== msgId));
     try {
       await deleteMessage(chat.id, msgId);
-      setMessages((prev) => prev.filter((m) => m.id !== msgId));
       if (chat.pinnedMessageId === msgId) {
         onChatUpdated({ ...chat, pinnedMessageId: undefined });
       }
     } catch {
-      // Ignore delete error
+      setMessages(prevSnapshot);
+      setErrorBanner(t.errors.GENERIC);
     }
   }
 
@@ -2405,6 +2431,11 @@ export function ChatWindow({
     }
   }
 
+  const SWIPE_REVEAL_OFFSET = -86;
+  const SWIPE_OPEN_THRESHOLD = -36;
+  const SWIPE_INSTANT_DELETE_THRESHOLD = -132;
+  const SWIPE_MAX_LEFT_OFFSET = -176;
+
   function clearLongPressTimer() {
     if (longPressTimerRef.current) {
       window.clearTimeout(longPressTimerRef.current);
@@ -2413,10 +2444,34 @@ export function ChatWindow({
     longPressOriginRef.current = null;
   }
 
-  function handleMessagePointerDown(msgId: string, e: ReactPointerEvent<HTMLDivElement>) {
+  function handleMessagePointerDown(
+    msgId: string,
+    canDeleteMsg: boolean,
+    e: ReactPointerEvent<HTMLDivElement>,
+  ) {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     const targetEl = e.target as HTMLElement | null;
-    if (targetEl?.closest('button, audio, a, input, textarea')) return;
+    if (targetEl?.closest('[data-swipe-delete-btn="true"]')) return;
+
+    if (swipedOpenMsgId && swipedOpenMsgId !== msgId) {
+      setSwipedOpenMsgId(null);
+    }
+
+    const isInteractiveChild = Boolean(targetEl?.closest('button, audio, a, input, textarea'));
+    if (canDeleteMsg && !targetEl?.closest('input, textarea, audio')) {
+      swipeDragRef.current = {
+        msgId,
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        baseOffset: swipedOpenMsgId === msgId ? SWIPE_REVEAL_OFFSET : 0,
+        locked: 'none',
+      };
+    } else {
+      swipeDragRef.current = null;
+    }
+
+    if (isInteractiveChild) return;
 
     clearLongPressTimer();
     longPressOriginRef.current = { x: e.clientX, y: e.clientY };
@@ -2429,11 +2484,104 @@ export function ChatWindow({
   }
 
   function handleMessagePointerMove(e: ReactPointerEvent<HTMLDivElement>) {
-    if (!longPressOriginRef.current || !longPressTimerRef.current) return;
-    const dx = Math.abs(e.clientX - longPressOriginRef.current.x);
-    const dy = Math.abs(e.clientY - longPressOriginRef.current.y);
-    if (dx > 8 || dy > 8) {
-      clearLongPressTimer();
+    if (longPressOriginRef.current && longPressTimerRef.current) {
+      const dxLong = Math.abs(e.clientX - longPressOriginRef.current.x);
+      const dyLong = Math.abs(e.clientY - longPressOriginRef.current.y);
+      if (dxLong > 8 || dyLong > 8) {
+        clearLongPressTimer();
+      }
+    }
+
+    const drag = swipeDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+
+    if (drag.locked === 'vertical') return;
+
+    if (drag.locked === 'none') {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+        drag.locked = 'vertical';
+        return;
+      }
+      if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        // Only lock horizontal swipe when swiping left from closed state, or adjusting an already-open swipe
+        if (drag.baseOffset === 0 && dx > 0) {
+          drag.locked = 'vertical';
+          return;
+        }
+        drag.locked = 'horizontal';
+        clearLongPressTimer();
+        setReactionTargetMsgId(null);
+        setReactionFullPickerMsgId(null);
+        try {
+          window.getSelection()?.removeAllRanges();
+        } catch {
+          // Ignore selection clear errors
+        }
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore pointer capture errors
+        }
+      } else {
+        return;
+      }
+    }
+
+    const nextOffset = Math.max(SWIPE_MAX_LEFT_OFFSET, Math.min(0, drag.baseOffset + dx));
+    setActiveSwipe({ msgId: drag.msgId, offsetX: nextOffset });
+  }
+
+  function handleMessagePointerUpOrCancel(
+    e: ReactPointerEvent<HTMLDivElement>,
+    cancelled = false,
+  ) {
+    clearLongPressTimer();
+    const drag = swipeDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    swipeDragRef.current = null;
+
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        // Ignore release errors
+      }
+    }
+
+    if (drag.locked !== 'horizontal') {
+      setActiveSwipe(null);
+      return;
+    }
+
+    suppressSwipeClickUntilRef.current = Date.now() + 220;
+    const dx = e.clientX - drag.startX;
+    const finalOffset = cancelled
+      ? 0
+      : Math.max(SWIPE_MAX_LEFT_OFFSET, Math.min(0, drag.baseOffset + dx));
+    setActiveSwipe(null);
+
+    if (cancelled) {
+      setSwipedOpenMsgId(null);
+      return;
+    }
+
+    if (finalOffset <= SWIPE_INSTANT_DELETE_THRESHOLD) {
+      try {
+        navigator.vibrate?.(18);
+      } catch {
+        // Ignore vibration unsupported
+      }
+      void handleDeleteMessage(drag.msgId);
+      return;
+    }
+
+    if (finalOffset <= SWIPE_OPEN_THRESHOLD) {
+      setSwipedOpenMsgId(drag.msgId);
+    } else {
+      setSwipedOpenMsgId((prev) => (prev === drag.msgId ? null : prev));
     }
   }
 
@@ -2884,6 +3032,31 @@ export function ChatWindow({
           </button>
         </div>
       </header>
+
+      {/* Friend Birthday Banner (shown when friend's birthday is today) */}
+      {chat.type === 'direct' &&
+        peer &&
+        !isPeerBlocked &&
+        getDaysUntilBirthday(peerBirthday || peer.birthday || '') === 0 && (
+          <div className="border-b border-[var(--tc-border)] tc-gradient-soft px-3 sm:px-4 py-2 flex items-center justify-between gap-2 z-10">
+            <div className="flex items-center gap-2 min-w-0">
+              <PartyPopper className="w-4 h-4 text-[var(--tc-accent-cyan)] shrink-0" />
+              <span className="text-xs font-bold text-[var(--tc-text)] truncate">
+                {`${t.birthdaysTodayBannerPrefix} ${peer.displayName}`}
+              </span>
+            </div>
+            {onCongratulateBirthday && (
+              <button
+                type="button"
+                onClick={() => onCongratulateBirthday(peer)}
+                className="min-h-[34px] px-3 rounded-xl tc-gradient-bg tc-shadow-glow text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer tc-press shrink-0"
+              >
+                <Gift className="w-3.5 h-3.5 shrink-0" />
+                <span>{t.birthdaysCongratulateAction}</span>
+              </button>
+            )}
+          </div>
+        )}
 
       {/* In-Chat Search Bar */}
       {chatSearchOpen && (
@@ -3432,7 +3605,14 @@ export function ChatWindow({
         }`}
         style={contactPhotoStyle}
       >
-        <div className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 space-y-3">
+        <div
+          onClick={() => {
+            if (swipedOpenMsgId && Date.now() > suppressSwipeClickUntilRef.current) {
+              setSwipedOpenMsgId(null);
+            }
+          }}
+          className="flex-1 overflow-y-auto overflow-x-hidden px-3 sm:px-6 py-4 space-y-3"
+        >
         {loading ? (
           <div className="h-full flex items-center justify-center text-sm text-[var(--tc-text-muted)]">...</div>
         ) : messages.length === 0 ? (
@@ -3483,6 +3663,18 @@ export function ChatWindow({
             const myReactionEmoji =
               reactionEntries.find(([, users]) => users.includes(currentUser.id))?.[0] || null;
             const isQuickBarOpen = reactionTargetMsgId === msg.id;
+            const canDeleteMsg =
+              isOwn || ((chat.type === 'group' || chat.type === 'channel') && isChatAdmin);
+            const isDraggingSwipe = activeSwipe?.msgId === msg.id;
+            const swipeOffset = canDeleteMsg
+              ? isDraggingSwipe
+                ? activeSwipe.offsetX
+                : swipedOpenMsgId === msg.id
+                  ? SWIPE_REVEAL_OFFSET
+                  : 0
+              : 0;
+            const showSwipeDeleteBtn = canDeleteMsg && swipeOffset < -4;
+            const isStrongSwipeDelete = swipeOffset <= SWIPE_INSTANT_DELETE_THRESHOLD;
 
             return (
               <div
@@ -3519,16 +3711,58 @@ export function ChatWindow({
                     </div>
                   </div>
                 ) : (
-                  <div
-                    className={`w-full flex ${
-                      isOwn ? 'justify-end pl-10 sm:pl-20' : 'justify-start pr-10 sm:pr-20'
-                    } group`}
-                  >
+                  <div className="relative w-full">
+                    {showSwipeDeleteBtn && (
+                      <button
+                        type="button"
+                        data-swipe-delete-btn="true"
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleDeleteMessage(msg.id);
+                        }}
+                        aria-label={t.deleteMessage}
+                        title={t.deleteMessage}
+                        className={`absolute right-0 top-1/2 -translate-y-1/2 z-10 min-h-[42px] px-3 rounded-2xl text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                          isStrongSwipeDelete
+                            ? 'bg-rose-500 scale-105 ring-2 ring-rose-300/60 shadow-lg shadow-rose-500/40'
+                            : 'bg-rose-600 hover:bg-rose-500 shadow-md'
+                        }`}
+                      >
+                        <Trash2 className="w-4 h-4 shrink-0" />
+                        <span>{t.deleteMessage}</span>
+                      </button>
+                    )}
+
                     <div
-                      className={`relative max-w-[82%] sm:max-w-[70%] flex flex-col ${
-                        isOwn ? 'items-end' : 'items-start'
-                      }`}
+                      onPointerDown={(e) => handleMessagePointerDown(msg.id, canDeleteMsg, e)}
+                      onPointerMove={handleMessagePointerMove}
+                      onPointerUp={(e) => handleMessagePointerUpOrCancel(e, false)}
+                      onPointerCancel={(e) => handleMessagePointerUpOrCancel(e, true)}
+                      onDragStart={(e) => {
+                        if (canDeleteMsg) e.preventDefault();
+                      }}
+                      onClickCapture={(e) => {
+                        if (Date.now() < suppressSwipeClickUntilRef.current) {
+                          e.preventDefault();
+                          e.stopPropagation();
+                        }
+                      }}
+                      style={{
+                        transform: swipeOffset !== 0 ? `translateX(${swipeOffset}px)` : undefined,
+                        transition: isDraggingSwipe
+                          ? 'none'
+                          : 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1)',
+                      }}
+                      className={`w-full flex touch-pan-y ${
+                        isOwn ? 'justify-end pl-10 sm:pl-20' : 'justify-start pr-10 sm:pr-20'
+                      } ${isDraggingSwipe ? 'select-none' : ''} group`}
                     >
+                      <div
+                        className={`relative max-w-[82%] sm:max-w-[70%] flex flex-col ${
+                          isOwn ? 'items-end' : 'items-start'
+                        }`}
+                      >
                       {/* Quick 6-reaction + "+" + message actions floating menu */}
                       {isQuickBarOpen && (
                         <div
@@ -3689,10 +3923,6 @@ export function ChatWindow({
 
                       <div className={`flex items-center gap-1.5 ${isOwn ? 'flex-row-reverse' : 'flex-row'}`}>
                         <div
-                          onPointerDown={(e) => handleMessagePointerDown(msg.id, e)}
-                          onPointerMove={handleMessagePointerMove}
-                          onPointerUp={clearLongPressTimer}
-                          onPointerCancel={clearLongPressTimer}
                           onContextMenu={(e) => {
                             e.preventDefault();
                             clearLongPressTimer();
@@ -4536,6 +4766,7 @@ export function ChatWindow({
                           })}
                         </div>
                       )}
+                    </div>
                     </div>
                   </div>
                 )}

@@ -746,6 +746,59 @@ export interface TranslationDict {
   notInTajChatBadge: string;
   deleteContactAction: string;
   addWithTwoPhonesButton: string;
+  weatherOnlineLabel: string;
+  weatherLoading: string;
+  weatherError: string;
+  weatherRetry: string;
+  weatherFeelsLike: string;
+  weatherHumidity: string;
+  weatherWind: string;
+  weatherWindUnit: string;
+  weatherForecastTitle: string;
+  weatherTodayLabel: string;
+  weatherTomorrowLabel: string;
+  weatherMyLocationBtn: string;
+  weatherSearchPlaceholder: string;
+  weatherQuickCitiesLabel: string;
+  weatherGeoDenied: string;
+  weatherSearchEmpty: string;
+  weatherUpdatedNow: string;
+  birthdayLabel: string;
+  birthdaysTitle: string;
+  birthdaysSubtitle: string;
+  birthdaysTodaySection: string;
+  birthdaysUpcomingSection: string;
+  birthdaysAllSavedSection: string;
+  birthdaysEmptyToday: string;
+  birthdaysEmptyUpcoming: string;
+  birthdaysMyBirthdayTitle: string;
+  birthdaysMyBirthdayHint: string;
+  birthdaysHappyOwnBanner: string;
+  birthdaysTodayBannerPrefix: string;
+  birthdaysCongratulateAction: string;
+  birthdaysComposeTitle: string;
+  birthdaysTemplateLabel: string;
+  birthdaysTemplate1: string;
+  birthdaysTemplate2: string;
+  birthdaysTemplate3: string;
+  birthdaysCustomPlaceholder: string;
+  birthdaysIncludeStickerLabel: string;
+  birthdaysSendGreetingButton: string;
+  birthdaysGreetingSentNotice: string;
+  birthdaysAddLocalTitle: string;
+  birthdaysSelectContactPlaceholder: string;
+  birthdaysSaveLocalButton: string;
+  birthdaysRemoveLocalAction: string;
+  birthdaysTurnsAge: string;
+  birthdaysInDays: string;
+  birthdaysTodayBadge: string;
+  birthdaysTomorrowBadge: string;
+  birthdaysSavedNotice: string;
+  weatherPickCityLabel: string;
+  birthdaysAppCongratsTitle: string;
+  birthdaysAppCongratsBody: string;
+  birthdaysAppCongratsThanks: string;
+  birthdaysTodayFriendShort: string;
   soundTones: {
     taj: string;
     pulse: string;
@@ -767,6 +820,7 @@ export interface TranslationDict {
   errors: {
     INVALID_USERNAME: string;
     INVALID_DISPLAY_NAME: string;
+    INVALID_BIRTHDAY: string;
     INVALID_PHONE: string;
     PHONE_TAKEN: string;
     INVALID_PASSWORD: string;
@@ -1543,6 +1597,59 @@ export const translations: Record<Language, TranslationDict> = {
     notInTajChatBadge: 'Ещё не в Taj Chat',
     deleteContactAction: 'Удалить',
     addWithTwoPhonesButton: 'Сохранить контакт с телефонами',
+    weatherOnlineLabel: 'Погода онлайн',
+    weatherLoading: 'Загрузка погоды...',
+    weatherError: 'Не удалось обновить погоду',
+    weatherRetry: 'Повторить',
+    weatherFeelsLike: 'Ощущается',
+    weatherHumidity: 'Влажность',
+    weatherWind: 'Ветер',
+    weatherWindUnit: 'км/ч',
+    weatherForecastTitle: 'Прогноз погоды онлайн',
+    weatherTodayLabel: 'Сегодня',
+    weatherTomorrowLabel: 'Завтра',
+    weatherMyLocationBtn: 'Моё местоположение',
+    weatherSearchPlaceholder: 'Поиск города (например, Душанбе, Москва)...',
+    weatherQuickCitiesLabel: 'Быстрый выбор города',
+    weatherGeoDenied: 'Нет доступа к геолокации. Выберите город вручную.',
+    weatherSearchEmpty: 'Город не найден.',
+    weatherUpdatedNow: 'Онлайн',
+    birthdayLabel: 'Дата рождения',
+    birthdaysTitle: 'Дни рождения',
+    birthdaysSubtitle: 'Поздравляйте друзей и близких в один клик.',
+    birthdaysTodaySection: 'Сегодня день рождения',
+    birthdaysUpcomingSection: 'Ближайшие 30 дней',
+    birthdaysAllSavedSection: 'Все сохранённые даты',
+    birthdaysEmptyToday: 'Сегодня ни у кого из контактов нет дня рождения.',
+    birthdaysEmptyUpcoming: 'В ближайшие 30 дней дней рождений нет.',
+    birthdaysMyBirthdayTitle: 'Мой день рождения',
+    birthdaysMyBirthdayHint: 'Укажите дату, чтобы друзья видели ваш праздник и поздравляли.',
+    birthdaysHappyOwnBanner: 'С днём рождения! Пусть каждый день приносит радость и тепло!',
+    birthdaysTodayBannerPrefix: 'Сегодня день рождения:',
+    birthdaysCongratulateAction: 'Поздравить',
+    birthdaysComposeTitle: 'Поздравление с днём рождения',
+    birthdaysTemplateLabel: 'Готовые пожелания',
+    birthdaysTemplate1: 'С днём рождения, {name}! Желаю крепкого здоровья, счастья, удачи и исполнения всех желаний!',
+    birthdaysTemplate2: '{name}, поздравляю с днём рождения! Пусть в доме всегда будет тепло, радость и достаток!',
+    birthdaysTemplate3: 'С праздником, {name}! Ярких побед, любви близких и отличного настроения каждый день!',
+    birthdaysCustomPlaceholder: 'Напишите своё поздравление...',
+    birthdaysIncludeStickerLabel: 'Добавить праздничный стикер',
+    birthdaysSendGreetingButton: 'Отправить поздравление',
+    birthdaysGreetingSentNotice: 'Поздравление отправлено!',
+    birthdaysAddLocalTitle: 'Записать день рождения контакта',
+    birthdaysSelectContactPlaceholder: 'Выберите контакт...',
+    birthdaysSaveLocalButton: 'Сохранить дату',
+    birthdaysRemoveLocalAction: 'Убрать',
+    birthdaysTurnsAge: 'Исполняется {age}',
+    birthdaysInDays: 'Через {days} дн.',
+    birthdaysTodayBadge: 'Сегодня',
+    birthdaysTomorrowBadge: 'Завтра',
+    birthdaysSavedNotice: 'Дата рождения сохранена',
+    weatherPickCityLabel: 'Город',
+    birthdaysAppCongratsTitle: 'С днём рождения, {name}!',
+    birthdaysAppCongratsBody: 'Taj Chat от всей души поздравляет вас с днём рождения! Желаем здоровья, счастья, тепла близких и прекрасного настроения каждый день!',
+    birthdaysAppCongratsThanks: 'Спасибо!',
+    birthdaysTodayFriendShort: 'Сегодня день рождения!',
     soundTones: {
       taj: 'Памир',
       pulse: 'Пульс',
@@ -1564,6 +1671,7 @@ export const translations: Record<Language, TranslationDict> = {
     errors: {
       INVALID_USERNAME: 'Логин должен содержать 3–24 символа: латинские буквы, цифры или _.',
       INVALID_DISPLAY_NAME: 'Укажите ваше имя (от 1 до 60 символов).',
+      INVALID_BIRTHDAY: 'Укажите корректную дату рождения.',
       INVALID_PHONE: 'Введите корректный номер телефона (от 9 до 15 цифр, например +992 900 00 00 00).',
       PHONE_TAKEN: 'Этот номер уже зарегистрирован.',
       INVALID_PASSWORD: 'Пароль должен содержать минимум 6 символов.',
@@ -2338,6 +2446,59 @@ export const translations: Record<Language, TranslationDict> = {
     notInTajChatBadge: 'Ҳанӯз дар Taj Chat нест',
     deleteContactAction: 'Нест кардан',
     addWithTwoPhonesButton: 'Сабти тамос бо телефонҳо',
+    weatherOnlineLabel: 'Обу ҳаво онлайн',
+    weatherLoading: 'Боркунии обу ҳаво...',
+    weatherError: 'Обу ҳаво нав нашуд',
+    weatherRetry: 'Такрор',
+    weatherFeelsLike: 'Эҳсос мешавад',
+    weatherHumidity: 'Намнокӣ',
+    weatherWind: 'Шамол',
+    weatherWindUnit: 'км/с',
+    weatherForecastTitle: 'Пешгӯии обу ҳаво онлайн',
+    weatherTodayLabel: 'Имрӯз',
+    weatherTomorrowLabel: 'Пагоҳ',
+    weatherMyLocationBtn: 'Макони ман',
+    weatherSearchPlaceholder: 'Ҷустуҷӯи шаҳр (мас. Душанбе, Хуҷанд)...',
+    weatherQuickCitiesLabel: 'Интихоби зуди шаҳр',
+    weatherGeoDenied: 'Дастрасӣ ба макон нест. Шаҳрро дастӣ интихоб кунед.',
+    weatherSearchEmpty: 'Шаҳр ёфт нашуд.',
+    weatherUpdatedNow: 'Онлайн',
+    birthdayLabel: 'Санаи таваллуд',
+    birthdaysTitle: 'Рӯзҳои таваллуд',
+    birthdaysSubtitle: 'Дӯстон ва наздиконро бо як пахш табрик кунед.',
+    birthdaysTodaySection: 'Имрӯз зодрӯз доранд',
+    birthdaysUpcomingSection: '30 рӯзи наздик',
+    birthdaysAllSavedSection: 'Ҳамаи санаҳои сабтшуда',
+    birthdaysEmptyToday: 'Имрӯз ягон тамос зодрӯз надорад.',
+    birthdaysEmptyUpcoming: 'Дар 30 рӯзи наздик зодрӯзе нест.',
+    birthdaysMyBirthdayTitle: 'Зодрӯзи ман',
+    birthdaysMyBirthdayHint: 'Санаро ворид кунед, то дӯстон зодрӯзатонро бинанд ва табрик гӯянд.',
+    birthdaysHappyOwnBanner: 'Зодрӯз муборак! Ҳар рӯзатон пур аз шодӣ ва гармӣ бошад!',
+    birthdaysTodayBannerPrefix: 'Имрӯз зодрӯз дорад:',
+    birthdaysCongratulateAction: 'Табрик кардан',
+    birthdaysComposeTitle: 'Табрикоти зодрӯз',
+    birthdaysTemplateLabel: 'Табрикоти омода',
+    birthdaysTemplate1: 'Зодрӯз муборак, {name}! Бароятон сиҳатмандӣ, хушбахтӣ, барор ва амалӣ шудани ҳама орзуҳоро таманно дорам!',
+    birthdaysTemplate2: '{name}, бо зодрӯзатон табрик мегӯям! Дар хонадонатон ҳамеша файзу баракат ва шодмонӣ бошад!',
+    birthdaysTemplate3: 'Ид муборак, {name}! Барору комёбӣ, муҳаббати наздикон ва рӯҳияи болида ҳамеша ҳамроҳатон бошад!',
+    birthdaysCustomPlaceholder: 'Табрики худро нависед...',
+    birthdaysIncludeStickerLabel: 'Иловаи стикери идона',
+    birthdaysSendGreetingButton: 'Фиристодани табрик',
+    birthdaysGreetingSentNotice: 'Табрик фиристода шуд!',
+    birthdaysAddLocalTitle: 'Сабти зодрӯзи тамос',
+    birthdaysSelectContactPlaceholder: 'Тамосро интихоб кунед...',
+    birthdaysSaveLocalButton: 'Сабти сана',
+    birthdaysRemoveLocalAction: 'Тоза кардан',
+    birthdaysTurnsAge: '{age}-сола мешавад',
+    birthdaysInDays: 'Пас аз {days} рӯз',
+    birthdaysTodayBadge: 'Имрӯз',
+    birthdaysTomorrowBadge: 'Пагоҳ',
+    birthdaysSavedNotice: 'Санаи таваллуд сабт шуд',
+    weatherPickCityLabel: 'Шаҳр',
+    birthdaysAppCongratsTitle: 'Зодрӯз муборак, {name}!',
+    birthdaysAppCongratsBody: 'Taj Chat шуморо аз самими қалб бо зодрӯзатон табрик мегӯяд! Бароятон сиҳатмандӣ, хушбахтӣ, барор ва рӯҳияи болида таманно дорем!',
+    birthdaysAppCongratsThanks: 'Ташаккур!',
+    birthdaysTodayFriendShort: 'Имрӯз зодрӯз дорад!',
     soundTones: {
       taj: 'Помир',
       pulse: 'Пулс',
@@ -2359,6 +2520,7 @@ export const translations: Record<Language, TranslationDict> = {
     errors: {
       INVALID_USERNAME: 'Номи корбар бояд 3–24 аломат бошад: ҳарфҳои лотинӣ, рақамҳо ё _.',
       INVALID_DISPLAY_NAME: 'Номи худро ворид кунед (1–60 аломат).',
+      INVALID_BIRTHDAY: 'Санаи дурусти таваллудро ворид кунед.',
       INVALID_PHONE: 'Рақами дурусти телефонро ворид кунед (аз 9 то 15 рақам, масалан +992 900 00 00 00).',
       PHONE_TAKEN: 'Ин рақам аллакай сабт шудааст.',
       INVALID_PASSWORD: 'Рамз бояд на камтар аз 6 аломат бошад.',
@@ -3133,6 +3295,59 @@ export const translations: Record<Language, TranslationDict> = {
     notInTajChatBadge: 'Not on Taj Chat yet',
     deleteContactAction: 'Delete',
     addWithTwoPhonesButton: 'Save contact with phones',
+    weatherOnlineLabel: 'Live Weather',
+    weatherLoading: 'Loading weather...',
+    weatherError: 'Weather unavailable',
+    weatherRetry: 'Retry',
+    weatherFeelsLike: 'Feels like',
+    weatherHumidity: 'Humidity',
+    weatherWind: 'Wind',
+    weatherWindUnit: 'km/h',
+    weatherForecastTitle: 'Live Weather Forecast',
+    weatherTodayLabel: 'Today',
+    weatherTomorrowLabel: 'Tomorrow',
+    weatherMyLocationBtn: 'My location',
+    weatherSearchPlaceholder: 'Search city (e.g. Dushanbe, London)...',
+    weatherQuickCitiesLabel: 'Quick cities',
+    weatherGeoDenied: 'Location permission denied. Pick a city manually.',
+    weatherSearchEmpty: 'City not found.',
+    weatherUpdatedNow: 'Live',
+    birthdayLabel: 'Birthday',
+    birthdaysTitle: 'Birthdays',
+    birthdaysSubtitle: 'Celebrate and congratulate friends in one tap.',
+    birthdaysTodaySection: 'Birthdays today',
+    birthdaysUpcomingSection: 'Next 30 days',
+    birthdaysAllSavedSection: 'All saved dates',
+    birthdaysEmptyToday: 'No contact birthdays today.',
+    birthdaysEmptyUpcoming: 'No upcoming birthdays in the next 30 days.',
+    birthdaysMyBirthdayTitle: 'My birthday',
+    birthdaysMyBirthdayHint: 'Set your birthday so friends can celebrate with you.',
+    birthdaysHappyOwnBanner: 'Happy birthday! Wishing you joy, health, and warm moments!',
+    birthdaysTodayBannerPrefix: 'Birthday today:',
+    birthdaysCongratulateAction: 'Congratulate',
+    birthdaysComposeTitle: 'Birthday Greeting',
+    birthdaysTemplateLabel: 'Greeting templates',
+    birthdaysTemplate1: 'Happy birthday, {name}! Wishing you great health, happiness, and every dream come true!',
+    birthdaysTemplate2: 'Happy birthday, {name}! May your home always be filled with warmth, joy, and peace!',
+    birthdaysTemplate3: 'Cheers to your birthday, {name}! Wishing you bright victories, love, and smiles every day!',
+    birthdaysCustomPlaceholder: 'Write your birthday wish...',
+    birthdaysIncludeStickerLabel: 'Add celebration sticker',
+    birthdaysSendGreetingButton: 'Send greeting',
+    birthdaysGreetingSentNotice: 'Birthday greeting sent!',
+    birthdaysAddLocalTitle: 'Save contact birthday',
+    birthdaysSelectContactPlaceholder: 'Choose contact...',
+    birthdaysSaveLocalButton: 'Save date',
+    birthdaysRemoveLocalAction: 'Remove',
+    birthdaysTurnsAge: 'Turns {age}',
+    birthdaysInDays: 'In {days}d',
+    birthdaysTodayBadge: 'Today',
+    birthdaysTomorrowBadge: 'Tomorrow',
+    birthdaysSavedNotice: 'Birthday saved',
+    weatherPickCityLabel: 'City',
+    birthdaysAppCongratsTitle: 'Happy Birthday, {name}!',
+    birthdaysAppCongratsBody: 'Taj Chat wishes you a wonderful birthday! May your year be filled with health, warmth, joy, and good news every day!',
+    birthdaysAppCongratsThanks: 'Thank you!',
+    birthdaysTodayFriendShort: 'Birthday today!',
     soundTones: {
       taj: 'Pamir',
       pulse: 'Pulse',
@@ -3154,6 +3369,7 @@ export const translations: Record<Language, TranslationDict> = {
     errors: {
       INVALID_USERNAME: 'Username must be 3–24 characters: Latin letters, digits, or _.',
       INVALID_DISPLAY_NAME: 'Please enter your name (1–60 characters).',
+      INVALID_BIRTHDAY: 'Please enter a valid birthday date.',
       INVALID_PHONE: 'Enter a valid phone number (9 to 15 digits, e.g. +992 900 00 00 00).',
       PHONE_TAKEN: 'This phone number is already registered.',
       INVALID_PASSWORD: 'Password must be at least 6 characters.',
@@ -3928,6 +4144,59 @@ export const translations: Record<Language, TranslationDict> = {
     notInTajChatBadge: '尚未注册 Taj Chat',
     deleteContactAction: '删除',
     addWithTwoPhonesButton: '保存带号码的联系人',
+    weatherOnlineLabel: '实时天气',
+    weatherLoading: '正在加载天气...',
+    weatherError: '无法获取天气信息',
+    weatherRetry: '重试',
+    weatherFeelsLike: '体感温度',
+    weatherHumidity: '湿度',
+    weatherWind: '风速',
+    weatherWindUnit: 'km/h',
+    weatherForecastTitle: '在线天气预报',
+    weatherTodayLabel: '今天',
+    weatherTomorrowLabel: '明天',
+    weatherMyLocationBtn: '我的位置',
+    weatherSearchPlaceholder: '搜索城市（例如：杜尚别、北京）...',
+    weatherQuickCitiesLabel: '热门城市',
+    weatherGeoDenied: '无法获取定位权限，请手动选择城市。',
+    weatherSearchEmpty: '未找到该城市。',
+    weatherUpdatedNow: '在线',
+    birthdayLabel: '出生日期',
+    birthdaysTitle: '生日提醒',
+    birthdaysSubtitle: '一键为好友送上生日祝福。',
+    birthdaysTodaySection: '今天过生日',
+    birthdaysUpcomingSection: '未来 30 天',
+    birthdaysAllSavedSection: '所有已保存日期',
+    birthdaysEmptyToday: '今天没有联系人过生日。',
+    birthdaysEmptyUpcoming: '未来 30 天内暂无联系人生日。',
+    birthdaysMyBirthdayTitle: '我的生日',
+    birthdaysMyBirthdayHint: '设置您的生日，方便好友为您送上祝福。',
+    birthdaysHappyOwnBanner: '祝您生日快乐！愿每一天都充满温暖与幸福！',
+    birthdaysTodayBannerPrefix: '今天过生日：',
+    birthdaysCongratulateAction: '送祝福',
+    birthdaysComposeTitle: '发送生日祝福',
+    birthdaysTemplateLabel: '祝福模板',
+    birthdaysTemplate1: '{name}，祝您生日快乐！祝您身体健康、幸福美满、心想事成！',
+    birthdaysTemplate2: '祝 {name} 生日快乐！愿您的每一天都充满阳光、欢笑与温馨！',
+    birthdaysTemplate3: '生日快乐，{name}！祝您事业顺利、阖家幸福、天天开心！',
+    birthdaysCustomPlaceholder: '输入您的自定义祝福语...',
+    birthdaysIncludeStickerLabel: '附带庆祝贴纸',
+    birthdaysSendGreetingButton: '发送祝福',
+    birthdaysGreetingSentNotice: '生日祝福已发送！',
+    birthdaysAddLocalTitle: '记录联系人生日',
+    birthdaysSelectContactPlaceholder: '选择联系人...',
+    birthdaysSaveLocalButton: '保存日期',
+    birthdaysRemoveLocalAction: '移除',
+    birthdaysTurnsAge: '满 {age} 岁',
+    birthdaysInDays: '{days} 天后',
+    birthdaysTodayBadge: '今天',
+    birthdaysTomorrowBadge: '明天',
+    birthdaysSavedNotice: '出生日期已保存',
+    weatherPickCityLabel: '城市',
+    birthdaysAppCongratsTitle: '{name}，祝您生日快乐！',
+    birthdaysAppCongratsBody: 'Taj Chat 衷心祝您生日快乐！愿您身体健康、幸福温暖、每天都充满好心情！',
+    birthdaysAppCongratsThanks: '谢谢！',
+    birthdaysTodayFriendShort: '今天过生日！',
     soundTones: {
       taj: '帕米尔',
       pulse: '脉冲',
@@ -3949,6 +4218,7 @@ export const translations: Record<Language, TranslationDict> = {
     errors: {
       INVALID_USERNAME: '用户名须为 3–24 个字符，仅限英文字母、数字或下划线 _。',
       INVALID_DISPLAY_NAME: '请输入您的昵称（1–60 个字符）。',
+      INVALID_BIRTHDAY: '请输入有效的出生日期。',
       INVALID_PHONE: '请输入有效的手机号码（9 至 15 位数字，例如 +992 900 00 00 00）。',
       PHONE_TAKEN: '该手机号码已被注册。',
       INVALID_PASSWORD: '密码至少需要 6 个字符。',

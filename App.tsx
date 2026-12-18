@@ -4,16 +4,19 @@ import {
   Ban,
   Bell,
   BellOff,
+  Cake,
   Check,
   Compass,
   Copy,
   Download,
+  Gift,
   Link2,
   Lock,
   Megaphone,
   Menu,
   MessageSquarePlus,
   MessageSquareText,
+  PartyPopper,
   Phone,
   PhoneIncoming,
   PhoneMissed,
@@ -68,6 +71,7 @@ import {
   searchUsers,
   sendMessage,
   setAuthToken,
+  setCachedUser,
   setChatDisappearingTimer,
   unblockContact,
   unhideChat,
@@ -79,6 +83,7 @@ import {
 } from './api/client';
 import { AuthScreen } from './components/AuthScreen';
 import { Avatar } from './components/Avatar';
+import { BirthdaysModal } from './components/BirthdaysModal';
 import { BroadcastListsModal } from './components/BroadcastListsModal';
 import { CallOverlay, type ActiveCallSession } from './components/CallOverlay';
 import { ChatWindow } from './components/ChatWindow';
@@ -94,8 +99,10 @@ import { ProfileView } from './components/ProfileView';
 import { QrContactFinder } from './components/QrContactFinder';
 import { StarredMessagesModal } from './components/StarredMessagesModal';
 import { StoriesStrip } from './components/StoriesStrip';
+import { SwipeToDeleteRow } from './components/SwipeToDeleteRow';
 import { TajChatLogo } from './components/TajChatLogo';
 import { TypingIndicator } from './components/TypingIndicator';
+import { WeatherBar } from './components/WeatherWidget';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import { translations, type TranslationDict } from './i18n/translations';
@@ -123,6 +130,14 @@ import {
   saveAppIconVariant,
 } from './utils/appIcon';
 import type { UserCloudSettings } from './lib/firebase';
+import {
+  buildBirthdayEntries,
+  formatBirthdayDisplay,
+  getDaysUntilBirthday,
+  getTurningAge,
+  loadLocalContactBirthdays,
+  saveLocalContactBirthdays,
+} from './utils/birthdays';
 import { isPhoneSearchQuery, normalizePhone } from './utils/phone';
 import { getPublicShareOrigin } from './utils/publicOrigin';
 import {
@@ -325,6 +340,15 @@ export default function App() {
   const [starredModalOpen, setStarredModalOpen] = useState(false);
   const [broadcastModalOpen, setBroadcastModalOpen] = useState(false);
   const [discoverModalOpen, setDiscoverModalOpen] = useState(false);
+  const [birthdaysModalOpen, setBirthdaysModalOpen] = useState(false);
+  const [birthdayComposerTarget, setBirthdayComposerTarget] = useState<UserPublic | null>(null);
+  const [selfBirthdayModalOpen, setSelfBirthdayModalOpen] = useState(false);
+  const [birthdayBannerDismissed, setBirthdayBannerDismissed] = useState(false);
+  const [localContactBirthdays, setLocalContactBirthdays] = useState<Record<string, string>>({});
+  const [swipeOpenKey, setSwipeOpenKey] = useState<string | null>(null);
+  useEffect(() => {
+    setSwipeOpenKey(null);
+  }, [activeTab, chatFolder]);
   const [lockedUnlockedInSession, setLockedUnlockedInSession] = useState(false);
   const [lockedFolderPinPrompt, setLockedFolderPinPrompt] = useState<'unlock' | 'setup' | null>(null);
   const [pendingLockedChatOpen, setPendingLockedChatOpen] = useState<{
@@ -426,6 +450,9 @@ export default function App() {
 
   useEffect(() => {
     currentUserRef.current = currentUser;
+    if (currentUser) {
+      setCachedUser(currentUser);
+    }
   }, [currentUser]);
 
   useEffect(() => {
@@ -760,6 +787,7 @@ export default function App() {
                 ...p,
                 displayName: updated.displayName,
                 bio: updated.bio,
+                birthday: updated.birthday,
                 avatarUrl: updated.avatarUrl,
                 avatarColor: updated.avatarColor,
               }
@@ -768,6 +796,120 @@ export default function App() {
       })),
     );
   }, []);
+
+  useEffect(() => {
+    if (!currentUser?.id) {
+      setLocalContactBirthdays({});
+      return;
+    }
+    setLocalContactBirthdays(loadLocalContactBirthdays(currentUser.id));
+  }, [currentUser?.id]);
+
+  const birthdayContacts = useMemo(() => {
+    if (!currentUser) return [];
+    const byId = new Map<string, UserPublic>();
+    for (const u of contacts) {
+      if (u.id !== currentUser.id) byId.set(u.id, u);
+    }
+    for (const u of allDirectoryUsers) {
+      if (u.id !== currentUser.id && !byId.has(u.id)) byId.set(u.id, u);
+    }
+    return Array.from(byId.values());
+  }, [contacts, allDirectoryUsers, currentUser]);
+
+  const todayBirthdayEntries = useMemo(
+    () => buildBirthdayEntries(birthdayContacts, localContactBirthdays).filter((e) => e.daysUntil === 0),
+    [birthdayContacts, localContactBirthdays],
+  );
+
+  const isMyBirthdayToday = useMemo(() => {
+    if (!currentUser?.birthday) return false;
+    return getDaysUntilBirthday(currentUser.birthday) === 0;
+  }, [currentUser?.birthday]);
+
+  useEffect(() => {
+    if (!currentUser?.id || !isMyBirthdayToday) {
+      setSelfBirthdayModalOpen(false);
+      return;
+    }
+    const year = new Date().getFullYear();
+    const key = `tajchat_self_bday_wished_${currentUser.id}_${year}`;
+    try {
+      if (!localStorage.getItem(key)) {
+        localStorage.setItem(key, '1');
+        setSelfBirthdayModalOpen(true);
+      }
+    } catch {
+      setSelfBirthdayModalOpen(true);
+    }
+  }, [currentUser?.id, isMyBirthdayToday]);
+
+  const handleSaveLocalBirthday = useCallback(
+    (userId: string, date: string) => {
+      if (!currentUser?.id) return;
+      setLocalContactBirthdays((prev) => {
+        const next = { ...prev, [userId]: date };
+        saveLocalContactBirthdays(currentUser.id, next);
+        return next;
+      });
+    },
+    [currentUser?.id],
+  );
+
+  const handleRemoveLocalBirthday = useCallback(
+    (userId: string) => {
+      if (!currentUser?.id) return;
+      setLocalContactBirthdays((prev) => {
+        const next = { ...prev };
+        delete next[userId];
+        saveLocalContactBirthdays(currentUser.id, next);
+        return next;
+      });
+    },
+    [currentUser?.id],
+  );
+
+  const handleSendBirthdayGreeting = useCallback(
+    async (targetUser: UserPublic, text: string, includeSticker: boolean) => {
+      const chatRes = await createChat({
+        type: 'direct',
+        participantIds: [targetUser.id],
+      });
+      const chat = chatRes.chat;
+      setChats((prev) => (prev.some((c) => c.id === chat.id) ? prev : [chat, ...prev]));
+
+      let latestMsg: MessageItem | undefined;
+      if (text.trim()) {
+        const textRes = await sendMessage(chat.id, {
+          type: 'text',
+          text: text.trim(),
+        });
+        latestMsg = textRes.message;
+        setIncomingMessages((prev) => [...prev.slice(-80), textRes.message]);
+      }
+      if (includeSticker) {
+        const stickerRes = await sendMessage(chat.id, {
+          type: 'sticker',
+          stickerId: 'gif-party-boom',
+        });
+        latestMsg = stickerRes.message;
+        setIncomingMessages((prev) => [...prev.slice(-80), stickerRes.message]);
+      }
+      if (latestMsg) {
+        const finalMsg = latestMsg;
+        setChats((prev) =>
+          prev.map((c) =>
+            c.id === chat.id
+              ? { ...c, lastMessage: finalMsg, updatedAt: finalMsg.createdAt }
+              : c,
+          ),
+        );
+      }
+      setActiveTab('chats');
+      setActiveChatId(chat.id);
+    },
+    [],
+  );
 
   // Load chats, calls, contacts, stories, sync icon & PIN lock after login
   useEffect(() => {
@@ -1422,11 +1564,9 @@ export default function App() {
             void loadChats();
             void loadCalls();
             void loadContacts(contactSearchRef.current, true);
-            if (contactSearchRef.current.trim()) {
-              void searchUsers('')
-                .then((res) => setAllDirectoryUsers(res.users))
-                .catch(() => {});
-            }
+            void searchUsers('')
+              .then((res) => setAllDirectoryUsers(res.users))
+              .catch(() => {});
           }
         } catch {
           // Ignore malformed WS packet
@@ -1444,6 +1584,8 @@ export default function App() {
             return;
           }
           void fetch('/api/auth/me', {
+            credentials: 'include',
+            cache: 'no-store',
             headers: { Authorization: `Bearer ${tokenNow}` },
           })
             .then((r) => {
@@ -2409,6 +2551,9 @@ export default function App() {
           </div>
         </header>
 
+        {/* Live Online Weather Forecast Bar */}
+        <WeatherBar lang={lang} t={t} />
+
         {/* Desktop 4-Tab Segmented Navigation */}
         <div className="hidden md:grid grid-cols-4 gap-1 p-1 border-b border-[var(--tc-border)] bg-[var(--tc-input)]">
           <button
@@ -2616,7 +2761,12 @@ export default function App() {
                   />
                 </div>
               </div>
-              <div className="flex-1 overflow-y-auto px-1.5 space-y-0.5">
+              <div
+                onClick={() => {
+                  if (swipeOpenKey) setSwipeOpenKey(null);
+                }}
+                className="flex-1 overflow-y-auto overflow-x-hidden px-1.5 space-y-0.5"
+              >
                 {filteredChats.map((chat) => {
                   const title = getChatDisplayTitle(chat, currentUser.id, t);
                   const peer =
@@ -2628,12 +2778,28 @@ export default function App() {
                       contacts.find((u) => u.id === peer.id)
                     : undefined;
                   const peerAvatarUrl = peer?.avatarUrl || directoryPeer?.avatarUrl;
+                  const effectiveBirthday =
+                    peer?.birthday ||
+                    directoryPeer?.birthday ||
+                    (peer ? localContactBirthdays[peer.id] : undefined);
+                  const isPeerBirthdayToday =
+                    Boolean(effectiveBirthday) && getDaysUntilBirthday(effectiveBirthday!) === 0;
                   const isActive = activeChatId === chat.id;
                   const typingUsersHere = typingByChat[chat.id] || [];
                   const isTypingHere = typingUsersHere.length > 0;
                   const isPinned = pinnedChatIdSet.has(chat.id);
                   return (
-                    <div key={chat.id} className="relative group">
+                    <SwipeToDeleteRow
+                      key={chat.id}
+                      itemKey={`sidebar-chat:${chat.id}`}
+                      openKey={swipeOpenKey}
+                      onOpenChange={setSwipeOpenKey}
+                      onDelete={() => handleHideChat(chat.id)}
+                      deleteLabel={t.deleteMessage}
+                      enabled={chat.type !== 'saved' && chatFolder !== 'archive'}
+                      roundedClassName="rounded-xl"
+                    >
+                      <div className="relative group">
                       <button
                         type="button"
                         onClick={() => {
@@ -2657,8 +2823,16 @@ export default function App() {
                         />
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-[14px] font-semibold text-[var(--tc-text)] truncate">
-                              {title}
+                            <span className="flex items-center gap-1 min-w-0">
+                              <span className="text-[14px] font-semibold text-[var(--tc-text)] truncate">
+                                {title}
+                              </span>
+                              {isPeerBirthdayToday && (
+                                <Cake
+                                  className="w-3.5 h-3.5 text-rose-500 shrink-0"
+                                  aria-label={t.birthdaysTodayFriendShort}
+                                />
+                              )}
                             </span>
                             {chat.lastMessage && (
                               <span className="text-[10.5px] font-mono-tabular text-[var(--tc-text-subtle)] shrink-0">
@@ -2699,7 +2873,8 @@ export default function App() {
                       >
                         {isPinned ? <Pin className="w-3 h-3 fill-current" /> : <Pin className="w-3 h-3" />}
                       </button>
-                    </div>
+                      </div>
+                    </SwipeToDeleteRow>
                   );
                 })}
                 {chatSearch.trim().length >= 2 && (
@@ -2864,6 +3039,9 @@ export default function App() {
             const isSaved = savedIdSet.has(contact.id);
             const isBlocked = blockedUserIdSet.has(contact.id);
             const isBusy = contactSavingId === contact.id;
+            const effectiveBirthday = contact.birthday || localContactBirthdays[contact.id];
+            const bdayDays = effectiveBirthday ? getDaysUntilBirthday(effectiveBirthday) : null;
+            const bdayDisplay = effectiveBirthday ? formatBirthdayDisplay(effectiveBirthday, lang) : '';
             const phonesList =
               contact.maskedPhones && contact.maskedPhones.length > 0
                 ? contact.maskedPhones
@@ -2871,10 +3049,17 @@ export default function App() {
                   ? [contact.maskedPhone]
                   : [];
             return (
-              <div
+              <SwipeToDeleteRow
                 key={contact.id}
-                className="rounded-2xl bg-[var(--tc-surface-2)]/70 border border-[var(--tc-border)] p-3 transition-colors hover:border-[var(--tc-border-strong)]"
+                itemKey={`contact:${contact.id}`}
+                openKey={swipeOpenKey}
+                onOpenChange={setSwipeOpenKey}
+                onDelete={() => handleToggleSavedContact(contact.id, contact)}
+                deleteLabel={t.deleteMessage}
+                enabled={isSaved}
+                roundedClassName="rounded-2xl"
               >
+                <div className="rounded-2xl bg-[var(--tc-surface-2)]/70 border border-[var(--tc-border)] p-3 transition-colors hover:border-[var(--tc-border-strong)]">
                 <div className="flex items-center gap-3">
                   <Avatar
                     name={contact.displayName}
@@ -2884,13 +3069,30 @@ export default function App() {
                     isOnline={contact.isOnline && !isBlocked}
                   />
                   <div className="flex-1 min-w-0">
-                    <div className="text-sm font-bold text-[var(--tc-text)] truncate">
-                      {contact.displayName}
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-sm font-bold text-[var(--tc-text)] truncate">
+                        {contact.displayName}
+                      </span>
+                      {bdayDays === 0 && (
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-rose-500/15 text-rose-500 text-[10px] font-bold shrink-0">
+                          <Cake className="w-3 h-3" />
+                          <span>{t.birthdaysTodayBadge}</span>
+                        </span>
+                      )}
                     </div>
                     <div className="text-xs text-[var(--tc-text-muted)] truncate mt-0.5">
                       @{contact.username}
                       {contact.bio && phonesList.length === 0 ? ` · ${contact.bio}` : ''}
                     </div>
+                    {bdayDisplay && (
+                      <div className="mt-1 flex items-center gap-1 text-[11px] text-[var(--tc-text-muted)]">
+                        <Cake className="w-3 h-3 text-rose-500 shrink-0" />
+                        <span>
+                          {bdayDisplay}
+                          {bdayDays === 0 ? ` · ${t.birthdaysTodayFriendShort}` : ''}
+                        </span>
+                      </div>
+                    )}
                     {phonesList.length > 0 && (
                       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs font-mono-tabular font-semibold text-[var(--tc-accent-cyan)]">
                         {phonesList.map((mp) => (
@@ -2913,6 +3115,19 @@ export default function App() {
                 </div>
 
                 <div className="mt-3 flex flex-wrap items-center gap-2">
+                  {bdayDays === 0 && !isBlocked && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBirthdayComposerTarget(contact);
+                        setBirthdaysModalOpen(true);
+                      }}
+                      className="w-full min-h-[40px] px-3.5 rounded-xl bg-rose-500/15 border border-rose-500/35 text-rose-600 dark:text-rose-300 hover:bg-rose-500/20 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer tc-press"
+                    >
+                      <Gift className="w-3.5 h-3.5 shrink-0" />
+                      <span>{t.birthdaysCongratulateAction}</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => handleStartContactChat(contact)}
@@ -2972,7 +3187,8 @@ export default function App() {
                     )}
                   </button>
                 </div>
-              </div>
+                </div>
+              </SwipeToDeleteRow>
             );
           };
 
@@ -3042,6 +3258,21 @@ export default function App() {
                   </button>
                   <button
                     type="button"
+                    onClick={() => {
+                      setBirthdayComposerTarget(null);
+                      setBirthdaysModalOpen(true);
+                    }}
+                    title={t.birthdaysTitle}
+                    aria-label={t.birthdaysTitle}
+                    className="relative min-h-[40px] w-10 rounded-xl bg-[var(--tc-surface-2)] border border-[var(--tc-border)] hover:border-[var(--tc-border-strong)] text-rose-500 flex items-center justify-center cursor-pointer tc-press shrink-0"
+                  >
+                    <Cake className="w-4 h-4" />
+                    {(todayBirthdayEntries.length > 0 || isMyBirthdayToday) && (
+                      <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-[var(--tc-surface)]" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setInviteModalOpen(true)}
                     title={t.inviteToTajChatButton}
                     aria-label={t.inviteToTajChatButton}
@@ -3067,7 +3298,12 @@ export default function App() {
                 )}
               </div>
 
-              <div className="flex-1 overflow-y-auto px-2 py-2.5 pb-24 md:pb-4 space-y-4">
+              <div
+                onClick={() => {
+                  if (swipeOpenKey) setSwipeOpenKey(null);
+                }}
+                className="flex-1 overflow-y-auto overflow-x-hidden px-2 py-2.5 pb-24 md:pb-4 space-y-4"
+              >
                 {(() => {
                   const rawPhoneContacts = currentUser.savedPhoneContacts || [];
                   const qLower = contactSearch.trim().toLowerCase();
@@ -3160,10 +3396,17 @@ export default function App() {
                               const linked = entry.linkedUser;
                               const isRemoving = phoneContactRemovingId === entry.id;
                               return (
-                                <div
+                                <SwipeToDeleteRow
                                   key={entry.id}
-                                  className="rounded-2xl bg-[var(--tc-surface-2)]/70 border border-[var(--tc-border)] p-3 transition-colors hover:border-[var(--tc-border-strong)]"
+                                  itemKey={`phone-contact:${entry.id}`}
+                                  openKey={swipeOpenKey}
+                                  onOpenChange={setSwipeOpenKey}
+                                  onDelete={() => handleRemovePhoneContact(entry.id)}
+                                  deleteLabel={t.deleteContactAction}
+                                  enabled={!isRemoving}
+                                  roundedClassName="rounded-2xl"
                                 >
+                                  <div className="rounded-2xl bg-[var(--tc-surface-2)]/70 border border-[var(--tc-border)] p-3 transition-colors hover:border-[var(--tc-border-strong)]">
                                   <div className="flex items-center gap-3">
                                     <Avatar
                                       name={linked?.displayName || entry.name}
@@ -3236,7 +3479,8 @@ export default function App() {
                                       <span>{t.deleteContactAction}</span>
                                     </button>
                                   </div>
-                                </div>
+                                  </div>
+                                </SwipeToDeleteRow>
                               );
                             })}
                           </div>
@@ -3300,6 +3544,41 @@ export default function App() {
                 )
               }
             />
+
+            {(todayBirthdayEntries.length > 0 || isMyBirthdayToday) && !birthdayBannerDismissed && (
+              <div className="mx-2.5 mt-2 rounded-2xl tc-gradient-soft border border-[var(--tc-border-strong)] px-3 py-2 flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setBirthdaysModalOpen(true)}
+                  className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+                >
+                  <PartyPopper className="w-4 h-4 text-[var(--tc-accent-cyan)] shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-bold text-[var(--tc-text)] truncate">
+                      {todayBirthdayEntries.length > 0
+                        ? `${t.birthdaysTodayBannerPrefix} ${todayBirthdayEntries
+                            .map((e) => e.user.displayName)
+                            .join(', ')}`
+                        : t.birthdaysHappyOwnBanner}
+                    </div>
+                  </div>
+                  {todayBirthdayEntries.length > 0 && (
+                    <span className="text-[11px] font-bold text-[var(--tc-accent-cyan)] shrink-0 flex items-center gap-1">
+                      <Gift className="w-3.5 h-3.5" />
+                      <span>{t.birthdaysCongratulateAction}</span>
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBirthdayBannerDismissed(true)}
+                  aria-label={t.closeButton}
+                  className="w-7 h-7 rounded-lg flex items-center justify-center text-[var(--tc-text-muted)] hover:text-[var(--tc-text)] cursor-pointer shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
 
             <div className="px-2.5 pt-2 pb-1.5 border-b border-[var(--tc-border)] space-y-1.5">
               <div className="relative">
@@ -3394,7 +3673,12 @@ export default function App() {
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto px-1.5 py-1 pb-20 md:pb-3 space-y-0.5">
+            <div
+              onClick={() => {
+                if (swipeOpenKey) setSwipeOpenKey(null);
+              }}
+              className="flex-1 overflow-y-auto overflow-x-hidden px-1.5 py-1 pb-20 md:pb-3 space-y-0.5"
+            >
               {filteredChats.length === 0 && chatSearch.trim().length < 2 ? (
                 chatFolder === 'locked' ? (
                   <div className="py-12 text-center px-6 space-y-1">
@@ -3433,13 +3717,29 @@ export default function App() {
                       contacts.find((u) => u.id === peer.id)
                     : undefined;
                   const peerAvatarUrl = peer?.avatarUrl || directoryPeer?.avatarUrl;
+                  const effectiveBirthday =
+                    peer?.birthday ||
+                    directoryPeer?.birthday ||
+                    (peer ? localContactBirthdays[peer.id] : undefined);
+                  const isPeerBirthdayToday =
+                    Boolean(effectiveBirthday) && getDaysUntilBirthday(effectiveBirthday!) === 0;
                   const isActive = activeChatId === chat.id;
                   const isTypingHere = (typingByChat[chat.id] || []).length > 0;
                   const isPinned = pinnedChatIdSet.has(chat.id);
                   const isMuted = mutedChatIdSet.has(chat.id);
 
                   return (
-                    <div key={chat.id} className="relative group">
+                    <SwipeToDeleteRow
+                      key={chat.id}
+                      itemKey={`chat:${chat.id}`}
+                      openKey={swipeOpenKey}
+                      onOpenChange={setSwipeOpenKey}
+                      onDelete={() => handleHideChat(chat.id)}
+                      deleteLabel={t.deleteMessage}
+                      enabled={chat.type !== 'saved' && chatFolder !== 'archive'}
+                      roundedClassName="rounded-xl"
+                    >
+                      <div className="relative group">
                       <button
                         type="button"
                         onClick={() => setActiveChatId(chat.id)}
@@ -3460,8 +3760,16 @@ export default function App() {
                         />
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-[14px] font-semibold text-[var(--tc-text)] truncate">
-                              {title}
+                            <span className="flex items-center gap-1 min-w-0">
+                              <span className="text-[14px] font-semibold text-[var(--tc-text)] truncate">
+                                {title}
+                              </span>
+                              {isPeerBirthdayToday && (
+                                <Cake
+                                  className="w-3.5 h-3.5 text-rose-500 shrink-0"
+                                  aria-label={t.birthdaysTodayFriendShort}
+                                />
+                              )}
                             </span>
                             <div className="flex items-center gap-1 shrink-0">
                               {isMuted && (
@@ -3571,7 +3879,8 @@ export default function App() {
                           </button>
                         </div>
                       )}
-                    </div>
+                      </div>
+                    </SwipeToDeleteRow>
                   );
                 })
               )}
@@ -3752,6 +4061,9 @@ export default function App() {
           showMobileChat ? 'flex' : 'hidden md:flex'
         } flex-1 flex-col h-full min-w-0 bg-[var(--tc-bg)]`}
       >
+        <div className="md:hidden shrink-0">
+          <WeatherBar lang={lang} t={t} />
+        </div>
         {activeTab === 'profile' && !activeChat ? (
           <ProfileView
             user={currentUser}
@@ -3843,6 +4155,19 @@ export default function App() {
             updatedMessages={updatedMessages}
             deletedMessageIds={deletedMessageIds}
             reactionUpdates={reactionUpdates}
+            peerBirthday={(() => {
+              if (activeChat.type !== 'direct') return undefined;
+              const p = activeChat.participants.find((u) => u.id !== currentUser.id);
+              if (!p) return undefined;
+              const dir =
+                allDirectoryUsers.find((u) => u.id === p.id) ||
+                contacts.find((u) => u.id === p.id);
+              return p.birthday || dir?.birthday || localContactBirthdays[p.id];
+            })()}
+            onCongratulateBirthday={(targetUser) => {
+              setBirthdayComposerTarget(targetUser);
+              setBirthdaysModalOpen(true);
+            }}
           />
         ) : (
           <div className="h-full flex flex-col items-center justify-center text-center px-8 tc-screen-enter">
@@ -4756,8 +5081,48 @@ export default function App() {
                     {profilePreviewModal.user.bio}
                   </div>
                 )}
+                {(() => {
+                  const previewBday =
+                    profilePreviewModal.user.birthday ||
+                    localContactBirthdays[profilePreviewModal.user.id];
+                  const previewDisplay = previewBday ? formatBirthdayDisplay(previewBday, lang) : '';
+                  const previewToday = previewBday ? getDaysUntilBirthday(previewBday) === 0 : false;
+                  if (!previewDisplay) return null;
+                  return (
+                    <div className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-rose-500">
+                      <Cake className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {previewDisplay}
+                        {previewToday ? ` · ${t.birthdaysTodayFriendShort}` : ''}
+                      </span>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
+
+            {(() => {
+              const previewBday =
+                profilePreviewModal.user.birthday ||
+                localContactBirthdays[profilePreviewModal.user.id];
+              const previewToday = previewBday ? getDaysUntilBirthday(previewBday) === 0 : false;
+              if (!previewToday || profilePreviewModal.user.id === currentUser.id) return null;
+              return (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = profilePreviewModal.user;
+                    setProfilePreviewModal(null);
+                    setBirthdayComposerTarget(target);
+                    setBirthdaysModalOpen(true);
+                  }}
+                  className="w-full min-h-[42px] px-4 rounded-2xl bg-rose-500/15 border border-rose-500/35 text-rose-600 dark:text-rose-300 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer tc-press"
+                >
+                  <Gift className="w-4 h-4 shrink-0" />
+                  <span>{t.birthdaysCongratulateAction}</span>
+                </button>
+              );
+            })()}
 
             <div className="flex flex-wrap items-center gap-2">
               {profilePreviewModal.user.id !== currentUser.id && (
@@ -4989,6 +5354,27 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   setAppMenuOpen(false);
+                  setBirthdaysModalOpen(true);
+                }}
+                className="w-full min-h-[44px] px-3.5 rounded-2xl hover:bg-[var(--tc-surface-2)] text-left flex items-center justify-between gap-2.5 cursor-pointer tc-press"
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <Cake className="w-4 h-4 text-rose-500 shrink-0" />
+                  <span className="text-sm font-semibold text-[var(--tc-text)] truncate">
+                    {t.birthdaysTitle}
+                  </span>
+                </span>
+                {(todayBirthdayEntries.length > 0 || isMyBirthdayToday) && (
+                  <span className="px-2 py-0.5 rounded-full tc-gradient-bg text-white text-[10px] font-bold font-mono-tabular shrink-0">
+                    {Math.max(1, todayBirthdayEntries.length)}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAppMenuOpen(false);
                   setStarredModalOpen(true);
                 }}
                 className="w-full min-h-[44px] px-3.5 rounded-2xl hover:bg-[var(--tc-surface-2)] text-left flex items-center gap-3 cursor-pointer tc-press"
@@ -5142,6 +5528,68 @@ export default function App() {
         canInstallNative={canInstallNative}
         onPromptInstall={promptInstall}
       />
+      <BirthdaysModal
+        open={birthdaysModalOpen}
+        onClose={() => {
+          setBirthdaysModalOpen(false);
+          setBirthdayComposerTarget(null);
+        }}
+        currentUser={currentUser}
+        contacts={birthdayContacts}
+        lang={lang}
+        t={t}
+        localBirthdays={localContactBirthdays}
+        onSaveLocalBirthday={handleSaveLocalBirthday}
+        onRemoveLocalBirthday={handleRemoveLocalBirthday}
+        onMyBirthdayUpdated={handleCurrentUserUpdated}
+        onCongratulate={handleSendBirthdayGreeting}
+        initialTargetUser={birthdayComposerTarget}
+      />
+
+      {selfBirthdayModalOpen && isMyBirthdayToday && (
+        <div
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setSelfBirthdayModalOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-[28px] bg-[var(--tc-surface-elevated)] border border-[var(--tc-border-strong)] p-6 text-center space-y-4 tc-shadow-card tc-screen-enter"
+          >
+            <div className="w-16 h-16 mx-auto rounded-2xl tc-gradient-bg tc-shadow-glow text-white flex items-center justify-center">
+              <PartyPopper className="w-8 h-8" />
+            </div>
+            <div className="space-y-2">
+              <h3 className="text-xl font-extrabold text-[var(--tc-text)]">
+                {t.birthdaysAppCongratsTitle.replace('{name}', currentUser.displayName)}
+              </h3>
+              {currentUser.birthday && getTurningAge(currentUser.birthday) !== null && (
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full tc-gradient-soft border border-[var(--tc-border-strong)] text-xs font-bold text-[var(--tc-accent-cyan)]">
+                  <Cake className="w-3.5 h-3.5" />
+                  <span>
+                    {t.birthdaysTurnsAge.replace(
+                      '{age}',
+                      String(getTurningAge(currentUser.birthday)),
+                    )}
+                  </span>
+                </div>
+              )}
+              <p className="text-xs sm:text-sm text-[var(--tc-text-muted)] leading-relaxed">
+                {t.birthdaysAppCongratsBody}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelfBirthdayModalOpen(false)}
+              className="w-full min-h-[46px] rounded-2xl tc-gradient-bg tc-shadow-glow text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer tc-press"
+            >
+              <Gift className="w-4 h-4" />
+              <span>{t.birthdaysAppCongratsThanks}</span>
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

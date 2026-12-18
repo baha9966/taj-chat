@@ -127,6 +127,7 @@ export interface StoredUser {
   appearanceSettings?: AppearanceSettings;
   preferredLang?: NotificationLanguage;
   bio: string;
+  birthday?: string;
   avatarUrl: string;
   avatarColor: string;
   passwordHash: string;
@@ -150,6 +151,7 @@ export interface PublicUser {
   username: string;
   displayName: string;
   bio: string;
+  birthday?: string;
   avatarUrl: string;
   avatarColor: string;
   maskedPhone?: string;
@@ -391,6 +393,7 @@ export interface DatabaseAdapter {
         StoredUser,
         | 'displayName'
         | 'bio'
+        | 'birthday'
         | 'avatarUrl'
         | 'lastSeenAt'
         | 'phone'
@@ -760,6 +763,32 @@ export function normalizeAppearanceSettings(raw?: Partial<AppearanceSettings> | 
   };
 }
 
+export function normalizeBirthday(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const currentYear = new Date().getUTCFullYear();
+  if (year < 1900 || year > currentYear || month < 1 || month > 12 || day < 1 || day > 31) {
+    return null;
+  }
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  if (
+    dt.getUTCFullYear() !== year ||
+    dt.getUTCMonth() !== month - 1 ||
+    dt.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  if (dt.getTime() > Date.now() + 86_400_000) {
+    return null;
+  }
+  return trimmed;
+}
+
 export function toPublicUser(
   user: StoredUser,
   extra?: {
@@ -768,6 +797,7 @@ export function toPublicUser(
     hidePresence?: boolean;
     hideAvatar?: boolean;
     hideBio?: boolean;
+    hideBirthday?: boolean;
   },
 ): PublicUser {
   const maskedPhones = Array.isArray(extra?.maskedPhones)
@@ -780,6 +810,7 @@ export function toPublicUser(
     username: user.username,
     displayName: user.displayName,
     bio: extra?.hideBio ? '' : user.bio,
+    ...(user.birthday && !extra?.hideBirthday ? { birthday: user.birthday } : {}),
     avatarUrl: extra?.hideAvatar ? '' : user.avatarUrl,
     avatarColor: user.avatarColor,
     ...(extra?.maskedPhone
@@ -798,6 +829,7 @@ export function toPublicUser(
 export function toSelfUser(user: StoredUser): SelfUser {
   return {
     ...toPublicUser(user),
+    ...(user.birthday ? { birthday: user.birthday } : {}),
     phone: user.phone || '',
     secondaryPhone: user.secondaryPhone || '',
     phoneVerified: Boolean(user.phoneVerified && user.phone),
