@@ -28,7 +28,137 @@ import type {
   UserPublic,
   UserSessionItem,
 } from '../types';
+const AUTH_TOKEN_STORAGE_KEY = 'tajchat_session_token_v1';
+const CACHED_USER_STORAGE_KEY = 'tajchat_cached_user_v1';
+const IDB_NAME = 'tajchat_auth_store';
+const IDB_STORE = 'kv';
 
+function readStoredTokenSync(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const val = window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
+    return val && val.trim().length > 10 ? val.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+function readCachedUserSync(): SelfUser | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(CACHED_USER_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as SelfUser | null;
+    return parsed && typeof parsed.id === 'string' && typeof parsed.username === 'string'
+      ? parsed
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function openAuthIdb(): Promise<IDBDatabase | null> {
+  if (typeof window === 'undefined' || !('indexedDB' in window)) {
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    try {
+      const req = window.indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        try {
+          if (!req.result.objectStoreNames.contains(IDB_STORE)) {
+            req.result.createObjectStore(IDB_STORE);
+          }
+        } catch {}
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+      req.onblocked = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function readIdbString(key: string): Promise<string | null> {
+  const db = await openAuthIdb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readonly');
+      const getReq = tx.objectStore(IDB_STORE).get(key);
+      getReq.onsuccess = () => {
+        resolve(typeof getReq.result === 'string' && getReq.result ? getReq.result : null);
+      };
+      getReq.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function writeIdbString(key: string, value: string): Promise<void> {
+  const db = await openAuthIdb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).put(value, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
+async function deleteIdbKey(key: string): Promise<void> {
+  const db = await openAuthIdb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).delete(key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
+let memoryToken: string | null = readStoredTokenSync();
+
+export function setAuthToken(token: string | null): void {
+  const clean = token && token.trim() ? token.trim() : null;
+  memoryToken = clean;
+  if (typeof window === 'undefined') return;
+  if (clean) {
+    try { window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, clean); } catch {}
+    void writeIdbString('token', clean);
+  } else {
+    try {
+      window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+      window.localStorage.removeItem(CACHED_USER_STORAGE_KEY);
+    } catch {}
+    void deleteIdbKey('token');
+    void deleteIdbKey('user');
+  }
+}
+
+export function setCachedUser(user: SelfUser | null): void {
+  if (typeof window === 'undefined') return;
+  if (user) {
+    try {
+      const serialized = JSON.stringify(user);
+      window.localStorage.setItem(CACHED_USER_STORAGE_KEY, serialized);
+      void writeIdbString('user', serialized);
+    } catch {}
+  } else {
+    try { window.localStorage.removeItem(CACHED_USER_STORAGE_KEY); } catch {}
+    void deleteIdbKey('user');
+  }
+}
 // Keep Bearer auth token strictly in JS memory (never in localStorage/sessionStorage)
 let memoryToken: string | null = null;
 
