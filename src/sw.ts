@@ -17,13 +17,12 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.mode !== 'navigate') return;
   event.respondWith(
-     fetch(new Request(event.request, { cache:
+    fetch(new Request(event.request, { cache: 'no-store' })).catch(async () => {
       const cached = await matchPrecache('/index.html');
       return cached || Response.error();
     }),
   );
 });
-
 interface PushPayload {
   kind: 'message' | 'call_incoming' | 'call_missed';
   chatId?: string;
