@@ -3586,10 +3586,9 @@ roundedClassName="rounded-xl">
                         </div>
                       )}
                     </div>
+                       
                   );
-                </>
-              )}
-
+                
               {chatSearch.trim().length >= 2 && (
                 <div className="pt-2.5 mt-2 border-t border-[var(--tc-border)] space-y-1">
                   <div className="px-2 pb-1 text-[10.5px] font-bold uppercase tracking-wider text-[var(--tc-text-subtle)]">
