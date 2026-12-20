@@ -4,13 +4,11 @@ import { cleanupOutdatedCaches, matchPrecache, precacheAndRoute } from 'workbox-
 declare const self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: Array<{ url: string; revision: string | null }>;
 };
-
-cleanupOutdatedCaches();
-precacheAndRoute(self.__WB_MANIFEST);
-
 self.addEventListener('install', () => {
   void self.skipWaiting();
 });
+cleanupOutdatedCaches();
+precacheAndRoute(self.__WB_MANIFEST);
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim());
