@@ -3632,12 +3632,12 @@ roundedClassName="rounded-xl">
                       ))
                   )}
                 </div>
-              )}
-            </div>
-          </div>
-        </swipeToDeleteRow>
-        </>
-        )}
+            )}
+            </SwipeToDeleteRow>
+         </>
+         </div>
+       </div>         
+       )}
 
         {/* Mobile Floating Gradient "New Chat" Button (WhatsApp FAB size) */}
         {!showMobileChat && activeTab !== 'profile' && (
