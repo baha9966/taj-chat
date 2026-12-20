@@ -3442,6 +3442,7 @@ export default function App() {
     </div>
   </div>
 </SwipeToDeleteRow>
+ <>                   
                    <SwipeToDeleteRow
 key={alt-${chat.id}}
 itemKey={chat-alt-${chat.id}}
