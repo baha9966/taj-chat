@@ -3406,6 +3406,7 @@ export default function App() {
                   const isMuted = mutedChatIdSet.has(chat.id);
 
                   return (
+                    <>
                    <SwipeToDeleteRow
   key={chat.id}
   itemKey={`chat:${chat.id}`}
@@ -3442,7 +3443,7 @@ export default function App() {
     </div>
   </div>
 </SwipeToDeleteRow>                
-                    </SwipeToDeleteRow>
+                    <SwipeToDeleteRow
 key={alt-${chat.id}}
 itemKey={chat-alt-${chat.id}}
 openKey={swipeOpenKey}
