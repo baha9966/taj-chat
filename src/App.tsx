@@ -3587,7 +3587,7 @@ roundedClassName="rounded-xl">
                       )}
                     </div>
                   );
-                })
+                </>
               )}
 
               {chatSearch.trim().length >= 2 && (
