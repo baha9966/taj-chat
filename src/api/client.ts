@@ -145,7 +145,17 @@ export function setAuthToken(token: string | null): void {
     void deleteIdbKey('user');
   }
 }
-
+export function getAuthToken(): string | null {
+  if (memoryToken && memoryToken.trim()) {
+    return memoryToken.trim();
+  }
+  const stored = readStoredTokenSync();
+  if (stored) {
+    memoryToken = stored;
+    return stored;
+  }
+  return null;
+}
 export function setCachedUser(user: SelfUser | null): void {
   if (typeof window === 'undefined') return;
   if (user) {
