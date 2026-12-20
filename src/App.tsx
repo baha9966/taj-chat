@@ -3358,7 +3358,10 @@ export default function App() {
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto px-1.5 py-1 pb-20 md:pb-3 space-y-0.5">
+            <div className="flex-1 overflow-y-auto overflow-x-hidden px-1.5 py-1 pb-20 md:pb-3 space-y-0.5">
+              onClick={() => {
+  if (swipeOpenKey) setSwipeOpenKey(null);
+}}
               {filteredChats.length === 0 && chatSearch.trim().length < 2 ? (
                 chatFolder === 'locked' ? (
                   <div className="py-12 text-center px-6 space-y-1">
