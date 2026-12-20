@@ -3406,7 +3406,52 @@ export default function App() {
                   const isMuted = mutedChatIdSet.has(chat.id);
 
                   return (
-                    <div key={chat.id} className="relative group">
+                   <SwipeToDeleteRow
+  key={chat.id}
+  itemKey={`chat:${chat.id}`}
+  openKey={swipeOpenKey}
+  onOpenChange={setSwipeOpenKey}
+  onDelete={() => handleHideChat(chat.id)}
+  deleteLabel={t.deleteMessage}
+  enabled={chat.type !== 'saved' && chatFolder !== 'archive'}
+  roundedClassName="rounded-xl"
+>
+  <div className="relative group">
+    <div className="relative group">
+      <button
+        type="button"
+        onClick={() => setActiveChatId(chat.id)}
+        className={`w-full min-h-[58px] flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-left ${
+          isActive
+            ? 'tc-gradient-soft border border-[var(--tc-border-strong)]'
+            : 'hover:bg-[var(--tc-surface-2)] border border-transparent'
+        }`}
+      >
+        <Avatar
+          name={title}
+          imageUrl={peerAvatarUrl}
+          color={peer?.avatarcolor || chat.avatarcolor}
+        />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-sm font-medium">{title}</div>
+          <div className="truncate text-xs opacity-70">
+            {chat.lastMessageText || ''}
+          </div>
+        </div>
+      </button>
+    </div>
+  </div>
+</SwipeToDeleteRow>
+                   <SwipeToDeleteRow
+key={alt-${chat.id}}
+itemKey={chat-alt-${chat.id}}
+openKey={swipeOpenKey}
+onOpenChange={setSwipeOpenKey}
+onDelete={() => handleHideChat(chat.id)}
+deleteLabel={t.deleteMessage}
+enabled={chat.type !== 'saved' && chatFolder !== 'archive'}
+roundedClassName="rounded-xl">
+            <div className="relative group">
                       <button
                         type="button"
                         onClick={() => setActiveChatId(chat.id)}
