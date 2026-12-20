@@ -41,7 +41,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { registerSW } from 'virtual:pwa-register';
-import {
+import { SwipeToDeleteRow } from './components/SwipeToDeleteRow';
   ApiError,
   addSavedPhoneContact,
   addUserContact,
@@ -333,6 +333,10 @@ export default function App() {
   const [groupCallStatesByChatId, setGroupCallStatesByChatId] = useState<
     Record<string, GroupCallState>
   >({});
+  const [swipeOpenKey, setSwipeOpenKey] = useState<string | null>(null);
+  useEffect(() => {
+    setSwipeOpenKey(null);
+  }, [activeTab, chatFolder]);
   const [incomingGroupCallBanner, setIncomingGroupCallBanner] = useState<{
     chatId: string;
     chatTitle: string;
