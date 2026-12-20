@@ -159,16 +159,6 @@ export function setCachedUser(user: SelfUser | null): void {
     void deleteIdbKey('user');
   }
 }
-// Keep Bearer auth token strictly in JS memory (never in localStorage/sessionStorage)
-let memoryToken: string | null = null;
-
-export function setAuthToken(token: string | null): void {
-  memoryToken = token;
-}
-
-export function getAuthToken(): string | null {
-  return memoryToken;
-}
 
 export class ApiError extends Error {
   code: string;
