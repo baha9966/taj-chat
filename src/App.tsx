@@ -3635,6 +3635,8 @@ roundedClassName="rounded-xl">
               )}
             </div>
           </div>
+        </swipeToDeleteRow>
+        </>
         )}
 
         {/* Mobile Floating Gradient "New Chat" Button (WhatsApp FAB size) */}
