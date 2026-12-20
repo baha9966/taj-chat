@@ -17,7 +17,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.mode !== 'navigate') return;
   event.respondWith(
-    fetch(event.request).catch(async () => {
+     fetch(new Request(event.request, { cache:
       const cached = await matchPrecache('/index.html');
       return cached || Response.error();
     }),
