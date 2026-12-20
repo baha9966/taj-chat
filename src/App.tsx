@@ -3444,8 +3444,9 @@ export default function App() {
   </div>
 </SwipeToDeleteRow>                
                     <SwipeToDeleteRow
-key={alt-${chat.id}}
-itemKey={chat-alt-${chat.id}}
+key={`alt-${chat.id}`}
+itemKey={`chat-alt-${chat.id}`}
+                    
 openKey={swipeOpenKey}
 onOpenChange={setSwipeOpenKey}
 onDelete={() => handleHideChat(chat.id)}
