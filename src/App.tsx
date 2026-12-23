@@ -3589,7 +3589,7 @@ roundedClassName="rounded-xl">
                        </SwipeToDeleteRow>
                       </>
                       );
-                     })}
+                     }))}
                     </div>
                        
               {chatSearch.trim().length >= 2 && (
