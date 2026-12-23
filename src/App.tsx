@@ -2756,7 +2756,7 @@ export default function App() {
                           <span className="text-[10.5px] font-mono-tabular text-[var(--tc-text-subtle)] shrink-0">
                             {formatChatTime(call.createdAt, lang)}
                           </span>
-                        </div>
+                        
                         <div className="flex items-center gap-1 mt-0.5 text-xs">
                           {isMissed ? (
                             <PhoneMissed className="w-3 h-3 text-rose-500 dark:text-rose-400 shrink-0" />
@@ -3753,8 +3753,10 @@ roundedClassName="rounded-xl">
                 {t.profileTab}
               </span>
             </button>
-          </nav>
+          </div>
         )}
+        </div> 
+       )}
       </aside>
 
       {/* Main Conversation / Profile Pane */}
