@@ -3584,11 +3584,13 @@ roundedClassName="rounded-xl">
                             <Archive className="w-3 h-3" />
                           </button>
                         </div>
-                      )}
+                       </div>
+                       </SwipeToDeleteRow>
+                      </>
+                      );
+                     })}
                     </div>
                        
-                  );
-                
               {chatSearch.trim().length >= 2 && (
                 <div className="pt-2.5 mt-2 border-t border-[var(--tc-border)] space-y-1">
                   <div className="px-2 pb-1 text-[10.5px] font-bold uppercase tracking-wider text-[var(--tc-text-subtle)]">
