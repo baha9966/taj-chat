@@ -3584,7 +3584,6 @@ roundedClassName="rounded-xl">
                             <Archive className="w-3 h-3" />
                           </button>
                         </div>
-                       </div>
                        </SwipeToDeleteRow>
                       </>
                       );
