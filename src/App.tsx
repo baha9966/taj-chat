@@ -3691,7 +3691,6 @@ export default function App() {
             </div>
 
             <div
-                if (swipeOpenKey) setSwipeOpenKey(null);
               }}
               className="flex-1 overflow-y-auto overflow-x-hidden px-1.5 py-1 pb-20 md:pb-3 space-y-0.5"
             >
