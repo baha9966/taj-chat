@@ -4076,7 +4076,7 @@ export default function App() {
           showMobileChat ? 'flex' : 'hidden md:flex'
         } flex-1 flex-col h-full min-w-0 bg-[var(--tc-bg)]`}
       >
-        <div className="md:hidden shrink-0">
+        <div className=" shrink-0">
           <WeatherBar lang={lang} t={t} />
         </div>
         {activeTab === 'profile' && !activeChat ? (
