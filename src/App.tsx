@@ -3691,7 +3691,7 @@ export default function App() {
             </div>
 
             <div
-              }}
+              
               className="flex-1 overflow-y-auto overflow-x-hidden px-1.5 py-1 pb-20 md:pb-3 space-y-0.5"
             >
               {filteredChats.length === 0 && chatSearch.trim().length < 2 ? (
