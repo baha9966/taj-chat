@@ -1,3 +1,0 @@
-export function WeatherBar(_props: any) {
-  return null;
-}
