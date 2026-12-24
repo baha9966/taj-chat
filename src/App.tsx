@@ -2504,18 +2504,18 @@ export default function App() {
             </span>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
-            {/* Compact RU/TJ/EN/中文 Switch */}
-            <div
-              className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--tc-input)] border border-[var(--tc-border)]"
-              role="group"
-              aria-label={t.languageLabel}
-            >
-              {(['ru', 'tj', 'en', 'zh'] as const).map((code) => (
-                <button
-                  key={code}
-                  type="button"
-                  onClick={() => handleChangeLang(code)}
+            <div className="flex items-center gap-1 shrink-0">
+  <WeatherBar lang={lang} t={t} compactPill />
+  {/* Compact RU/TJ/EN/中文 Switch */}
+  <div
+    className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--tc-input)] border border-[var(--tc-border)]"
+    role="group"
+    aria-label={t.languageLabel}
+  >
+    <button
+      key={code}
+      type="button"
+      onClick={() => handleChangeLang(code)}
                   className={`min-h-[26px] px-1.5 rounded-md text-[10px] font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 tc-press ${
                     lang === code
                       ? 'tc-gradient-bg text-white'
@@ -4076,7 +4076,7 @@ export default function App() {
           showMobileChat ? 'flex' : 'hidden md:flex'
         } flex-1 flex-col h-full min-w-0 bg-[var(--tc-bg)]`}
       >
-        <div className=" shrink-0">
+        <div className="shrink-0">
           <WeatherBar lang={lang} t={t} />
         </div>
         {activeTab === 'profile' && !activeChat ? (
