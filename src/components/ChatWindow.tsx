@@ -3743,8 +3743,7 @@ export function ChatWindow({
             const myReactionEmoji =
               reactionEntries.find(([, users]) => users.includes(currentUser.id))?.[0] || null;
             const isQuickBarOpen = reactionTargetMsgId === msg.id;
-            const canDeleteMsg =
-              isOwn || ((chat.type === 'group' || chat.type === 'channel') && isChatAdmin);
+            const canDeleteMsg = msg.type !== 'call';
             const isDraggingSwipe = activeSwipe?.msgId === msg.id;
             const swipeOffset = canDeleteMsg
               ? isDraggingSwipe
@@ -3957,16 +3956,14 @@ export function ChatWindow({
                               </button>
                             )}
 
-                            {(isOwn || ((chat.type === 'group' || chat.type === 'channel') && isChatAdmin)) && (
-                              <button
-                                type="button"
-                                onClick={() => void handleDeleteMessage(msg.id)}
-                                className="px-2.5 min-h-[32px] rounded-xl hover:bg-rose-500/15 text-[11px] font-semibold text-rose-500 flex items-center gap-1 cursor-pointer tc-press"
-                                title={t.deleteMessage}
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteMessage(msg.id)}
+                              className="px-2.5 min-h-[32px] rounded-xl hover:bg-rose-500/15 text-[11px] font-semibold text-rose-500 flex items-center gap-1 cursor-pointer tc-press"
+                              title={t.deleteMessage}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
                           </div>
                         </div>
                       )}
