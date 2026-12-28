@@ -2903,10 +2903,12 @@ export function ChatWindow({
           <button
             type="button"
             onClick={onBackMobile}
-            className="md:hidden w-8 h-8 flex items-center justify-center rounded-full text-[var(--tc-text-muted)] hover:text-[var(--tc-text)] hover:bg-[var(--tc-surface-2)] shrink-0 cursor-pointer tc-press"
-            aria-label="Back"
+            className="h-9 min-w-[36px] px-1.5 sm:px-2.5 flex items-center justify-center gap-1 rounded-xl text-[var(--tc-text-muted)] hover:text-[var(--tc-text)] hover:bg-[var(--tc-surface-2)] shrink-0 cursor-pointer tc-press"
+            aria-label={t.backButton}
+            title={t.backButton}
           >
-            <ArrowLeft className="w-[18px] h-[18px]" />
+            <ArrowLeft className="w-[19px] h-[19px] shrink-0" />
+            <span className="hidden sm:inline text-xs font-semibold whitespace-nowrap">{t.backButton}</span>
           </button>
 
           <button
