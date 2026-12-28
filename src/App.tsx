@@ -1,6 +1,7 @@
 import {
   Archive,
   ArchiveRestore,
+  ArrowLeft,
   Ban,
   Bell,
   BellOff,
@@ -392,6 +393,9 @@ export default function App() {
   const typingExpiryTimersRef = useRef<Map<string, number>>(new Map());
   const activeChatIdRef = useRef<string | null>(null);
   const activeTabRef = useRef<NavTab>('chats');
+  const chatFolderRef = useRef<ChatFolder>('all');
+  const isHandlingPopStateRef = useRef(false);
+  const prevNavKeyRef = useRef('chats:all:');
   const activeCallRef = useRef<ActiveCallSession | null>(null);
   const activeGroupCallRef = useRef<ActiveGroupCallSession | null>(null);
   const chatsRef = useRef<ChatSummary[]>([]);
@@ -2419,7 +2423,54 @@ export default function App() {
   }, [currentUser?.id, isOnline, chatSearch]);
 
   useEffect(() => {
+    useEffect(() => {
+    chatFolderRef.current = chatFolder;
+  }, [chatFolder]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !currentUser || legalPageTab) return;
+    const navKey = `${activeTab}:${chatFolder}:${activeChatId || ''}`;
+    if (navKey === prevNavKeyRef.current) return;
+    prevNavKeyRef.current = navKey;
+
+    if (isHandlingPopStateRef.current) {
+      isHandlingPopStateRef.current = false;
+      return;
+    }
+
+    if (navKey !== 'chats:all:') {
+      try {
+        window.history.pushState(
+          { tajchatNav: true, tab: activeTab, folder: chatFolder, chatId: activeChatId },
+          '',
+          window.location.pathname + window.location.search,
+        );
+      } catch {
+        // Ignore history pushState restrictions
+      }
+    }
+  }, [activeTab, chatFolder, activeChatId, currentUser, legalPageTab]);
+
+  useEffect(() => {
     const onPopState = () => {
+      const nextLegal = getInitialLegalRoute();
+      setLegalPageTab(nextLegal);
+      if (nextLegal || !currentUserRef.current) return;
+
+      if (activeChatIdRef.current) {
+        isHandlingPopStateRef.current = true;
+        setActiveChatId(null);
+      } else if (activeTabRef.current !== 'chats') {
+        isHandlingPopStateRef.current = true;
+        setActiveTab('chats');
+      } else if (chatFolderRef.current !== 'all') {
+        isHandlingPopStateRef.current = true;
+        setChatFolder('all');
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
       setLegalPageTab(getInitialLegalRoute());
     };
     window.addEventListener('popstate', onPopState);
@@ -2478,6 +2529,14 @@ export default function App() {
   }
 
   const showMobileChat = Boolean(activeChat && activeTab !== 'profile');
+const canGoBackInSidebar = activeTab !== 'chats' || chatFolder !== 'all';
+  const handleSidebarBack = () => {
+    if (activeTab !== 'chats') {
+      setActiveTab('chats');
+    } else if (chatFolder !== 'all') {
+      setChatFolder('all');
+    }
+  };
 
   return (
     <div className="h-[100dvh] w-full bg-[var(--tc-bg)] text-[var(--tc-text)] flex overflow-hidden">
