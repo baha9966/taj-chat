@@ -2523,7 +2523,7 @@ export default function App() {
   }
 
   const showMobileChat = Boolean(activeChat && activeTab !== 'profile');
-const canGoBackInSidebar = activeTab !== 'chats' || chatFolder !== 'all';
+  const canGoBackInSidebar = activeTab !== 'chats' || chatFolder !== 'all';
   const handleSidebarBack = () => {
     if (activeTab !== 'chats') {
       setActiveTab('chats');
@@ -2533,7 +2533,7 @@ const canGoBackInSidebar = activeTab !== 'chats' || chatFolder !== 'all';
   };
 
   return (
-    <div className="h-[100dvh] w-full bg-[var(--tc-bg)] text-[var(--tc-text)] flex overflow-hidden">
+    <div className="h-[100dvh] w-full bg-[var(--tc-surface)] text-[var(--tc-text)] flex overflow-hidden pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       {/* Left Sidebar (Mobile List Screen OR Desktop Sidebar) */}
       <aside
         className={`${
@@ -2543,34 +2543,44 @@ const canGoBackInSidebar = activeTab !== 'chats' || chatFolder !== 'all';
         {/* Top App Bar (48px) */}
         <header className="h-12 shrink-0 px-2.5 border-b border-[var(--tc-border)] flex items-center justify-between gap-1.5 bg-[var(--tc-surface)]">
           <div className="flex items-center gap-1.5 min-w-0">
-            <button
-              type="button"
-              
-              onClick={() => setAppMenuOpen(true)}
-              aria-label="Menu"
-              className="w-8 h-8 flex items-center justify-center rounded-lg text-[var(--tc-text)] hover:bg-[var(--tc-surface-2)] tc-press cursor-pointer shrink-0"
-            >
-              <Menu className="w-[18px] h-[18px]" />
-            </button>
+            {canGoBackInSidebar ? (
+              <button
+                type="button"
+                onClick={handleSidebarBack}
+                aria-label={t.backButton}
+                title={t.backButton}
+                className="w-9 h-9 flex items-center justify-center rounded-xl text-[var(--tc-text)] hover:bg-[var(--tc-surface-2)] tc-press cursor-pointer shrink-0"
+              >
+                <ArrowLeft className="w-[19px] h-[19px]" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setAppMenuOpen(true)}
+                aria-label="Menu"
+                className="w-8 h-8 flex items-center justify-center rounded-lg text-[var(--tc-text)] hover:bg-[var(--tc-surface-2)] tc-press cursor-pointer shrink-0"
+              >
+                <Menu className="w-[18px] h-[18px]" />
+              </button>
+            )}
             <TajChatLogo size={26} className="shrink-0 rounded-[8px] ring-1 ring-black/10 dark:ring-white/15" />
             <span className="font-display text-[15px] font-bold tracking-tight text-[var(--tc-text)] truncate">
               {t.appName}
             </span>
           </div>
 
-            <div className="flex items-center gap-1 shrink-0">
-  <WeatherBar lang={lang} t={t} compactPill />
-  {/* Compact RU/TJ/EN/中文 Switch */}
-  <div
-    className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--tc-input)] border border-[var(--tc-border)]"
-    role="group"
-    aria-label={t.languageLabel}
-  >
-    {(['ru', 'tj', 'en', 'zh'] as const).map((code) => (
-    <button
-      key={code}
-      type="button"
-      onClick={() => handleChangeLang(code)}
+          <div className="flex items-center gap-1 shrink-0">
+            {/* Compact RU/TJ/EN/中文 Switch */}
+            <div
+              className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--tc-input)] border border-[var(--tc-border)]"
+              role="group"
+              aria-label={t.languageLabel}
+            >
+              {(['ru', 'tj', 'en', 'zh'] as const).map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => handleChangeLang(code)}
                   className={`min-h-[26px] px-1.5 rounded-md text-[10px] font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 tc-press ${
                     lang === code
                       ? 'tc-gradient-bg text-white'
@@ -2814,7 +2824,6 @@ const canGoBackInSidebar = activeTab !== 'chats' || chatFolder !== 'all';
                 onCheckForUpdate={handleCheckForUpdate}
                 onApplyUpdate={handleApplyAppUpdate}
                 pwaUpdateAvailable={pwaUpdateAvailable}
-                onAccountDeleted={handleAccountDeleted}
                 onAccountDeleted={handleAccountDeleted}
                 onBack={() => setActiveTab('chats')}
                 onLogout={handleLogout}
@@ -3748,7 +3757,9 @@ const canGoBackInSidebar = activeTab !== 'chats' || chatFolder !== 'all';
             </div>
 
             <div
-              
+              onClick={() => {
+                if (swipeOpenKey) setSwipeOpenKey(null);
+              }}
               className="flex-1 overflow-y-auto overflow-x-hidden px-1.5 py-1 pb-20 md:pb-3 space-y-0.5"
             >
               {filteredChats.length === 0 && chatSearch.trim().length < 2 ? (
@@ -4021,7 +4032,7 @@ const canGoBackInSidebar = activeTab !== 'chats' || chatFolder !== 'all';
         {/* Mobile Bottom 4-Tab Navigation Bar (56px) */}
         {!showMobileChat && (
           <nav
-            className="md:hidden fixed bottom-0 left-0 right-0 h-14 z-30 bg-[var(--tc-surface)]/95 backdrop-blur-md border-t border-[var(--tc-border)] grid grid-cols-4 items-center pb-[env(safe-area-inset-bottom)]"
+            className="md:hidden fixed bottom-0 left-0 right-0 min-h-[56px] pt-1 pb-[max(0.375rem,env(safe-area-inset-bottom))] z-30 bg-[var(--tc-surface)]/95 backdrop-blur-md border-t border-[var(--tc-border)] grid grid-cols-4 items-center"
             aria-label="Primary Navigation"
           >
             <button
@@ -4133,9 +4144,11 @@ const canGoBackInSidebar = activeTab !== 'chats' || chatFolder !== 'all';
           showMobileChat ? 'flex' : 'hidden md:flex'
         } flex-1 flex-col h-full min-w-0 bg-[var(--tc-bg)]`}
       >
-        <div className="shrink-0">
-          <WeatherBar lang={lang} t={t} />
-        </div>
+        {!activeChat && (
+          <div className="md:hidden shrink-0">
+            <WeatherBar lang={lang} t={t} />
+          </div>
+        )}
         {activeTab === 'profile' && !activeChat ? (
           <ProfileView
             user={currentUser}
@@ -4153,9 +4166,8 @@ const canGoBackInSidebar = activeTab !== 'chats' || chatFolder !== 'all';
             onApplyUpdate={handleApplyAppUpdate}
             pwaUpdateAvailable={pwaUpdateAvailable}
             onAccountDeleted={handleAccountDeleted}
-            onAccountDeleted={handleAccountDeleted}
-                onBack={() => setActiveTab('chats')}
-                onLogout={handleLogout}
+            onBack={() => setActiveTab('chats')}
+            onLogout={handleLogout}
           />
         ) : activeChat ? (
           <ChatWindow
