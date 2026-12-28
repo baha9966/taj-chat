@@ -2700,8 +2700,6 @@ export function ChatWindow({
       {/* Top Chat Header */}
       <header className="h-[52px] shrink-0 px-1.5 sm:px-3 border-b border-[var(--tc-border)] bg-[var(--tc-surface)]/95 backdrop-blur-md flex items-center justify-between gap-1.5 z-20">
         <div className="flex items-center gap-1 min-w-0 flex-1">
-          <button
-            type="button"
             <button
             type="button"
             onClick={onBackMobile}
