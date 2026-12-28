@@ -136,6 +136,7 @@ interface ProfileViewProps {
   onApplyUpdate?: () => Promise<void>;
   pwaUpdateAvailable?: boolean;
   onAccountDeleted?: () => void;
+  onBack?: () => void;
   onLogout: () => void;
 }
 
@@ -178,6 +179,7 @@ export function ProfileView({
   onApplyUpdate,
   pwaUpdateAvailable = false,
   onAccountDeleted,
+  onBack,
   onLogout,
 }: ProfileViewProps) {
   const [displayName, setDisplayName] = useState(user.displayName);
@@ -775,7 +777,21 @@ export function ProfileView({
     <div className="h-full overflow-y-auto px-4 py-6 sm:px-8 tc-screen-enter">
       <div className="max-w-xl mx-auto space-y-5 pb-24 md:pb-6">
         <div className="flex items-center justify-between gap-2">
-          <h1 className="text-xl font-extrabold text-[var(--tc-text)]">{t.profileTitle}</h1>
+          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            {onBack && (
+              <button
+                type="button"
+                onClick={onBack}
+                aria-label={t.backButton}
+                title={t.backButton}
+                className="w-9 h-9 rounded-xl bg-[var(--tc-surface-2)] border border-[var(--tc-border)] hover:border-[var(--tc-border-strong)] flex items-center justify-center text-[var(--tc-text)] cursor-pointer tc-press shrink-0"
+              >
+                <ArrowLeft className="w-[18px] h-[18px]" />
+              </button>
+            )}
+            <h1 className="text-xl font-extrabold text-[var(--tc-text)] truncate">{t.profileTitle}</h1>
+          </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
