@@ -2557,6 +2557,14 @@ const canGoBackInSidebar = activeTab !== 'chats' || chatFolder !== 'all';
             >
               <Menu className="w-[18px] h-[18px]" />
             </button>
+            <button
+              type="button"
+              onClick={() => setAppMenuOpen(true)}
+              aria-label="Menu"
+              className="w-8 h-8 flex items-center justify-center rounded-lg text-[var(--tc-text)] hover:bg-[var(--tc-surface-2)] tc-press cursor-pointer shrink-0"
+            >
+              <Menu className="w-[18px] h-[18px]" />
+            </button>
             <TajChatLogo size={26} className="shrink-0 rounded-[8px] ring-1 ring-black/10 dark:ring-white/15" />
             <span className="font-display text-[15px] font-bold tracking-tight text-[var(--tc-text)] truncate">
               {t.appName}
@@ -2819,6 +2827,8 @@ const canGoBackInSidebar = activeTab !== 'chats' || chatFolder !== 'all';
                 onApplyUpdate={handleApplyAppUpdate}
                 pwaUpdateAvailable={pwaUpdateAvailable}
                 onAccountDeleted={handleAccountDeleted}
+                onAccountDeleted={handleAccountDeleted}
+                onBack={() => setActiveTab('chats')}
                 onLogout={handleLogout}
               />
             </div>
@@ -4155,7 +4165,9 @@ const canGoBackInSidebar = activeTab !== 'chats' || chatFolder !== 'all';
             onApplyUpdate={handleApplyAppUpdate}
             pwaUpdateAvailable={pwaUpdateAvailable}
             onAccountDeleted={handleAccountDeleted}
-            onLogout={handleLogout}
+            onAccountDeleted={handleAccountDeleted}
+                onBack={() => setActiveTab('chats')}
+                onLogout={handleLogout}
           />
         ) : activeChat ? (
           <ChatWindow
