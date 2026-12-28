@@ -332,6 +332,7 @@ export class FileDatabaseAdapter implements DatabaseAdapter {
         StoredUser,
         | 'displayName'
         | 'bio'
+        | 'birthday'
         | 'avatarUrl'
         | 'lastSeenAt'
         | 'phone'
@@ -356,6 +357,10 @@ export class FileDatabaseAdapter implements DatabaseAdapter {
     const idx = this.state.users.findIndex((u) => u.id === id);
     if (idx === -1) return null;
     const nextPatch = { ...patch };
+    if (typeof nextPatch.birthday === 'string') {
+      const cleanedBday = nextPatch.birthday.trim();
+      nextPatch.birthday = cleanedBday || undefined;
+    }
     if (typeof nextPatch.phone === 'string' && nextPatch.phone.trim()) {
       nextPatch.phone = normalizePhone(nextPatch.phone) || nextPatch.phone;
     }
@@ -1246,6 +1251,27 @@ export class FileDatabaseAdapter implements DatabaseAdapter {
     const chat = this.state.chats.find((c) => c.id === chatId);
     if (chat && chat.pinnedMessageId === messageId) {
       delete chat.pinnedMessageId;
+    }
+    this.flush();
+    return true;
+  }
+
+  async hideMessageForUser(
+    chatId: string,
+    messageId: string,
+    userId: string,
+  ): Promise<boolean> {
+    const msg = this.state.messages.find(
+      (m) => m.id === messageId && m.chatId === chatId,
+    );
+    if (!msg) return false;
+    const hidden = Array.isArray(msg.hiddenForUserIds) ? [...msg.hiddenForUserIds] : [];
+    if (!hidden.includes(userId)) {
+      hidden.push(userId);
+      msg.hiddenForUserIds = hidden;
+    }
+    if (Array.isArray(msg.starredByUserIds) && msg.starredByUserIds.includes(userId)) {
+      msg.starredByUserIds = msg.starredByUserIds.filter((id) => id !== userId);
     }
     this.flush();
     return true;
