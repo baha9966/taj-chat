@@ -2423,7 +2423,6 @@ export default function App() {
   }, [currentUser?.id, isOnline, chatSearch]);
 
   useEffect(() => {
-    useEffect(() => {
     chatFolderRef.current = chatFolder;
   }, [chatFolder]);
 
@@ -2471,8 +2470,6 @@ export default function App() {
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
-      setLegalPageTab(getInitialLegalRoute());
-    };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
