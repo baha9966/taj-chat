@@ -2700,7 +2700,7 @@ export function ChatWindow({
       {/* Top Chat Header */}
       <header className="h-[52px] shrink-0 px-1.5 sm:px-3 border-b border-[var(--tc-border)] bg-[var(--tc-surface)]/95 backdrop-blur-md flex items-center justify-between gap-1.5 z-20">
         <div className="flex items-center gap-1 min-w-0 flex-1">
-            <button
+          <button
             type="button"
             onClick={onBackMobile}
             className="h-9 min-w-[36px] px-1.5 sm:px-2.5 flex items-center justify-center gap-1 rounded-xl text-[var(--tc-text-muted)] hover:text-[var(--tc-text)] hover:bg-[var(--tc-surface-2)] shrink-0 cursor-pointer tc-press"
@@ -2709,11 +2709,6 @@ export function ChatWindow({
           >
             <ArrowLeft className="w-[19px] h-[19px] shrink-0" />
             <span className="hidden sm:inline text-xs font-semibold whitespace-nowrap">{t.backButton}</span>
-          </button>
-            className="md:hidden w-8 h-8 flex items-center justify-center rounded-full text-[var(--tc-text-muted)] hover:text-[var(--tc-text)] hover:bg-[var(--tc-surface-2)] shrink-0 cursor-pointer tc-press"
-            aria-label="Back"
-          >
-            <ArrowLeft className="w-[18px] h-[18px]" />
           </button>
 
           <button
