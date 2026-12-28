@@ -27,7 +27,10 @@ import type {
   TranslationLanguage,
   UserPublic,
   UserSessionItem,
+  WeatherCityResult,
+  WeatherForecastData,
 } from '../types';
+
 const AUTH_TOKEN_STORAGE_KEY = 'tajchat_session_token_v1';
 const CACHED_USER_STORAGE_KEY = 'tajchat_cached_user_v1';
 const IDB_NAME = 'tajchat_auth_store';
@@ -69,7 +72,9 @@ function openAuthIdb(): Promise<IDBDatabase | null> {
           if (!req.result.objectStoreNames.contains(IDB_STORE)) {
             req.result.createObjectStore(IDB_STORE);
           }
-        } catch {}
+        } catch {
+          // Ignore store creation error
+        }
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => resolve(null);
@@ -86,7 +91,8 @@ async function readIdbString(key: string): Promise<string | null> {
   return new Promise((resolve) => {
     try {
       const tx = db.transaction(IDB_STORE, 'readonly');
-      const getReq = tx.objectStore(IDB_STORE).get(key);
+      const store = tx.objectStore(IDB_STORE);
+      const getReq = store.get(key);
       getReq.onsuccess = () => {
         resolve(typeof getReq.result === 'string' && getReq.result ? getReq.result : null);
       };
@@ -127,6 +133,8 @@ async function deleteIdbKey(key: string): Promise<void> {
   });
 }
 
+// Keep token in memory AND backed up in localStorage + IndexedDB alongside the HttpOnly cookie
+// so closing the browser/PWA/iframe window never drops the signed-in session.
 let memoryToken: string | null = readStoredTokenSync();
 
 export function setAuthToken(token: string | null): void {
@@ -134,28 +142,24 @@ export function setAuthToken(token: string | null): void {
   memoryToken = clean;
   if (typeof window === 'undefined') return;
   if (clean) {
-    try { window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, clean); } catch {}
+    try {
+      window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, clean);
+    } catch {
+      // Ignore storage quota errors
+    }
     void writeIdbString('token', clean);
   } else {
     try {
       window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
       window.localStorage.removeItem(CACHED_USER_STORAGE_KEY);
-    } catch {}
+    } catch {
+      // Ignore storage errors
+    }
     void deleteIdbKey('token');
     void deleteIdbKey('user');
   }
 }
-export function getAuthToken(): string | null {
-  if (memoryToken && memoryToken.trim()) {
-    return memoryToken.trim();
-  }
-  const stored = readStoredTokenSync();
-  if (stored) {
-    memoryToken = stored;
-    return stored;
-  }
-  return null;
-}
+
 export function setCachedUser(user: SelfUser | null): void {
   if (typeof window === 'undefined') return;
   if (user) {
@@ -163,11 +167,24 @@ export function setCachedUser(user: SelfUser | null): void {
       const serialized = JSON.stringify(user);
       window.localStorage.setItem(CACHED_USER_STORAGE_KEY, serialized);
       void writeIdbString('user', serialized);
-    } catch {}
+    } catch {
+      // Ignore storage errors
+    }
   } else {
-    try { window.localStorage.removeItem(CACHED_USER_STORAGE_KEY); } catch {}
+    try {
+      window.localStorage.removeItem(CACHED_USER_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
     void deleteIdbKey('user');
   }
+}
+
+export function getAuthToken(): string | null {
+  if (!memoryToken) {
+    memoryToken = readStoredTokenSync();
+  }
+  return memoryToken;
 }
 
 export class ApiError extends Error {
@@ -190,13 +207,14 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (!headers.has('Content-Type') && options.body) {
     headers.set('Content-Type', 'application/json');
   }
-  if (memoryToken) {
-    headers.set('Authorization', `Bearer ${memoryToken}`);
+  const token = getAuthToken();
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
   }
 
   let res: Response;
   try {
-    res = await fetch(path, { ...options, headers });
+    res = await fetch(path, { credentials: 'include', ...options, headers });
   } catch {
     throw new ApiError('NETWORK_ERROR', 0);
   }
@@ -205,7 +223,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (!res.ok) {
     if (
       res.status === 401 &&
-      memoryToken &&
+      token &&
       !path.startsWith('/api/auth/login') &&
       !path.startsWith('/api/auth/register')
     ) {
@@ -229,12 +247,14 @@ export async function registerUser(payload: {
   secondaryPhone?: string;
   password: string;
   bio?: string;
+  birthday?: string;
 }): Promise<{ token: string; user: SelfUser }> {
   const res = await request<{ token: string; user: SelfUser }>('/api/auth/register', {
     method: 'POST',
     body: JSON.stringify(payload),
   });
   setAuthToken(res.token);
+  setCachedUser(res.user);
   return res;
 }
 
@@ -247,14 +267,128 @@ export async function loginUser(payload: {
     body: JSON.stringify(payload),
   });
   setAuthToken(res.token);
+  setCachedUser(res.user);
   return res;
 }
 
-export async function logoutUser(): Promise<void> {
-  try {
-    if (memoryToken) {
-      await request('/api/auth/logout', { method: 'POST' });
+async function fetchAuthMeRaw(bearerToken?: string | null): Promise<{
+  ok: boolean;
+  status: number;
+  data: { token?: string; user?: SelfUser } | null;
+}> {
+  const headers: Record<string, string> = {};
+  if (bearerToken) {
+    headers.Authorization = `Bearer ${bearerToken}`;
+  }
+  const res = await fetch('/api/auth/me', {
+    method: 'GET',
+    credentials: 'include',
+    cache: 'no-store',
+    headers,
+  });
+  const data = res.ok
+    ? ((await res.json().catch(() => null)) as { token?: string; user?: SelfUser } | null)
+    : null;
+  return { ok: res.ok, status: res.status, data };
+}
+
+export async function restoreSession(): Promise<{ token: string; user: SelfUser } | null> {
+  let savedToken = getAuthToken();
+  if (!savedToken) {
+    savedToken = await readIdbString('token');
+    if (savedToken) {
+      setAuthToken(savedToken);
     }
+  }
+
+  let cachedUser = readCachedUserSync();
+  if (!cachedUser) {
+    const rawIdbUser = await readIdbString('user');
+    if (rawIdbUser) {
+      try {
+        const parsed = JSON.parse(rawIdbUser) as SelfUser | null;
+        if (parsed && typeof parsed.id === 'string' && typeof parsed.username === 'string') {
+          cachedUser = parsed;
+        }
+      } catch {
+        // Ignore malformed IDB user
+      }
+    }
+  }
+
+  try {
+    const first = await fetchAuthMeRaw(savedToken);
+    if (first.ok && first.data?.token && first.data?.user) {
+      setAuthToken(first.data.token);
+      setCachedUser(first.data.user);
+      return { token: first.data.token, user: first.data.user };
+    }
+
+    // If a stored Bearer token was invalidated/stale, also check if a newer HttpOnly cookie is valid
+    if (first.status === 401 && savedToken) {
+      const cookieOnly = await fetchAuthMeRaw(null);
+      if (cookieOnly.ok && cookieOnly.data?.token && cookieOnly.data?.user) {
+        setAuthToken(cookieOnly.data.token);
+        setCachedUser(cookieOnly.data.user);
+        return { token: cookieOnly.data.token, user: cookieOnly.data.user };
+      }
+      setAuthToken(null);
+      return null;
+    }
+
+    if (first.status === 401) {
+      setAuthToken(null);
+      return null;
+    }
+
+    // Server temporarily restarting / 5xx: retry once before falling back to cached session
+    await new Promise((r) => window.setTimeout(r, 700));
+    const retry = await fetchAuthMeRaw(savedToken);
+    if (retry.ok && retry.data?.token && retry.data?.user) {
+      setAuthToken(retry.data.token);
+      setCachedUser(retry.data.user);
+      return { token: retry.data.token, user: retry.data.user };
+    }
+    if (retry.status === 401) {
+      setAuthToken(null);
+      return null;
+    }
+  } catch {
+    // Transient network / cold-start error: retry once after short pause
+    await new Promise((r) => window.setTimeout(r, 700));
+    try {
+      const retry = await fetchAuthMeRaw(savedToken);
+      if (retry.ok && retry.data?.token && retry.data?.user) {
+        setAuthToken(retry.data.token);
+        setCachedUser(retry.data.user);
+        return { token: retry.data.token, user: retry.data.user };
+      }
+      if (retry.status === 401) {
+        setAuthToken(null);
+        return null;
+      }
+    } catch {
+      // Still offline / cold starting
+    }
+  }
+
+  if (savedToken && cachedUser) {
+    setAuthToken(savedToken);
+    return { token: savedToken, user: cachedUser };
+  }
+  return null;
+}
+
+export async function logoutUser(): Promise<void> {
+  const token = getAuthToken();
+  try {
+    await fetch('/api/auth/logout', {
+      method: 'POST',
+      credentials: 'include',
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    });
+  } catch {
+    // Ignore network errors on logout
   } finally {
     setAuthToken(null);
   }
@@ -324,6 +458,7 @@ export async function fetchReleaseConfig(): Promise<{
 export async function updateMyProfile(payload: {
   displayName?: string;
   bio?: string;
+  birthday?: string;
   avatarUrl?: string;
   secondaryPhone?: string;
   allowFindByPhone?: boolean;
@@ -1108,9 +1243,16 @@ export async function pollQrLinkChallenge(
   challengeId: string,
   secret: string,
 ): Promise<{ status: 'pending' | 'approved' | 'expired'; token?: string; user?: SelfUser }> {
-  return request(
+  const res = await request<{ status: 'pending' | 'approved' | 'expired'; token?: string; user?: SelfUser }>(
     `/api/auth/qr-link/${encodeURIComponent(challengeId)}?secret=${encodeURIComponent(secret)}`,
   );
+  if (res.status === 'approved' && res.token) {
+    setAuthToken(res.token);
+    if (res.user) {
+      setCachedUser(res.user);
+    }
+  }
+  return res;
 }
 
 export async function approveQrLinkChallenge(payload: {
@@ -1139,6 +1281,37 @@ export async function fetchUserBusinessProfile(
   userId: string,
 ): Promise<{ user: UserPublic; businessProfile: BusinessProfile | null }> {
   return request(`/api/users/${encodeURIComponent(userId)}/business`);
+}
+
+// 11. Online Weather Forecast
+export async function fetchWeatherForecast(params?: {
+  lat?: number;
+  lon?: number;
+  city?: string;
+  lang?: Language;
+}): Promise<{ weather: WeatherForecastData }> {
+  const qs = new URLSearchParams();
+  if (typeof params?.lat === 'number' && typeof params?.lon === 'number') {
+    qs.set('lat', String(params.lat));
+    qs.set('lon', String(params.lon));
+  }
+  if (params?.city) {
+    qs.set('city', params.city);
+  }
+  if (params?.lang) {
+    qs.set('lang', params.lang);
+  }
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return request(`/api/weather${suffix}`);
+}
+
+export async function searchWeatherCities(
+  query: string,
+  lang?: Language,
+): Promise<{ results: WeatherCityResult[] }> {
+  const qs = new URLSearchParams({ q: query });
+  if (lang) qs.set('lang', lang);
+  return request(`/api/weather/search?${qs.toString()}`);
 }
 
 
