@@ -2898,16 +2898,16 @@ export function ChatWindow({
   return (
     <div key={chat.id} className="flex flex-col h-full bg-[var(--tc-bg)] relative tc-screen-enter">
       {/* Top Chat Header */}
-      <header className="h-[52px] shrink-0 px-1.5 sm:px-3 border-b border-[var(--tc-border)] bg-[var(--tc-surface)]/95 backdrop-blur-md flex items-center justify-between gap-1.5 z-20">
-        <div className="flex items-center gap-1 min-w-0 flex-1">
+      <header className="min-h-[54px] shrink-0 px-2 sm:px-3 py-1 border-b border-[var(--tc-border)] bg-[var(--tc-surface)]/95 backdrop-blur-md flex items-center justify-between gap-1.5 z-20">
+        <div className="flex items-center gap-1.5 min-w-0 flex-1">
           <button
             type="button"
             onClick={onBackMobile}
-            className="h-9 min-w-[36px] px-1.5 sm:px-2.5 flex items-center justify-center gap-1 rounded-xl text-[var(--tc-text-muted)] hover:text-[var(--tc-text)] hover:bg-[var(--tc-surface-2)] shrink-0 cursor-pointer tc-press"
+            className="h-10 min-w-[40px] px-2 sm:px-2.5 flex items-center justify-center gap-1 rounded-xl bg-[var(--tc-surface-2)]/70 text-[var(--tc-text)] hover:bg-[var(--tc-surface-2)] shrink-0 cursor-pointer tc-press"
             aria-label={t.backButton}
             title={t.backButton}
           >
-            <ArrowLeft className="w-[19px] h-[19px] shrink-0" />
+            <ArrowLeft className="w-5 h-5 shrink-0 stroke-[2.25]" />
             <span className="hidden sm:inline text-xs font-semibold whitespace-nowrap">{t.backButton}</span>
           </button>
 
