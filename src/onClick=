@@ -2548,14 +2548,7 @@ const canGoBackInSidebar = activeTab !== 'chats' || chatFolder !== 'all';
           <div className="flex items-center gap-1.5 min-w-0">
             <button
               type="button"
-              onClick={() => setAppMenuOpen(true)}
-              aria-label="Menu"
-              className="w-8 h-8 flex items-center justify-center rounded-lg text-[var(--tc-text)] hover:bg-[var(--tc-surface-2)] tc-press cursor-pointer shrink-0"
-            >
-              <Menu className="w-[18px] h-[18px]" />
-            </button>
-            <button
-              type="button"
+              
               onClick={() => setAppMenuOpen(true)}
               aria-label="Menu"
               className="w-8 h-8 flex items-center justify-center rounded-lg text-[var(--tc-text)] hover:bg-[var(--tc-surface-2)] tc-press cursor-pointer shrink-0"
