@@ -300,6 +300,104 @@
   border-radius: 20px;
 }
 
+/* Live 3D Sticker & Celebration Burst Animations (GPU transform/opacity only) */
+@keyframes tcStkFloat {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-5px) scale(1.04);
+  }
+}
+
+.tc-stk-float {
+  animation: tcStkFloat 2.4s ease-in-out infinite;
+}
+
+@keyframes tcStkHeartbeat {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  18% {
+    transform: scale(1.16);
+  }
+  34% {
+    transform: scale(0.96);
+  }
+  52% {
+    transform: scale(1.12);
+  }
+  70% {
+    transform: scale(1);
+  }
+}
+
+.tc-stk-heartbeat {
+  animation: tcStkHeartbeat 1.7s ease-in-out infinite;
+}
+
+@keyframes tcStkWiggle {
+  0%,
+  100% {
+    transform: rotate(0deg) scale(1);
+  }
+  20% {
+    transform: rotate(-8deg) scale(1.06);
+  }
+  40% {
+    transform: rotate(8deg) scale(1.08);
+  }
+  60% {
+    transform: rotate(-4deg) scale(1.04);
+  }
+  80% {
+    transform: rotate(3deg) scale(1.01);
+  }
+}
+
+.tc-stk-wiggle {
+  animation: tcStkWiggle 2.1s ease-in-out infinite;
+}
+
+@keyframes tcStkPop {
+  0%,
+  100% {
+    transform: scale(1) translateY(0);
+  }
+  35% {
+    transform: scale(1.14) translateY(-4px);
+  }
+  65% {
+    transform: scale(0.97) translateY(1px);
+  }
+}
+
+.tc-stk-pop {
+  animation: tcStkPop 1.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+@keyframes tcEmojiBurstRise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.4) rotate(0deg);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(var(--burst-dx-mid, 8px), -36px, 0) scale(1.15) rotate(var(--burst-rot, 10deg));
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--burst-dx, 24px), -145px, 0) scale(0.72) rotate(var(--burst-rot-end, -14deg));
+  }
+}
+
+.tc-emoji-burst-particle {
+  animation: tcEmojiBurstRise 1.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

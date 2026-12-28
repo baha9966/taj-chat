@@ -4,16 +4,17 @@ import { cleanupOutdatedCaches, matchPrecache, precacheAndRoute } from 'workbox-
 declare const self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: Array<{ url: string; revision: string | null }>;
 };
+
 self.addEventListener('install', () => {
   void self.skipWaiting();
 });
-cleanupOutdatedCaches();
-precacheAndRoute(self.__WB_MANIFEST);
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim());
 });
 
+// Register network-first navigation BEFORE precacheAndRoute so online app launches
+// always fetch the newest index.html instead of getting stuck on an older precached shell.
 self.addEventListener('fetch', (event) => {
   if (event.request.mode !== 'navigate') return;
   event.respondWith(
@@ -23,6 +24,10 @@ self.addEventListener('fetch', (event) => {
     }),
   );
 });
+
+cleanupOutdatedCaches();
+precacheAndRoute(self.__WB_MANIFEST);
+
 interface PushPayload {
   kind: 'message' | 'call_incoming' | 'call_missed';
   chatId?: string;
