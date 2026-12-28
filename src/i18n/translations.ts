@@ -129,6 +129,17 @@ export interface TranslationDict {
   geolocationCaptionPlaceholder: string;
   sendButton: string;
   closeButton: string;
+  backButton
+  closeButton: string;
+  backButton: string;
+  closeButton: 'Закрыть',
+    backButton: 'Назад',
+  closeButton: 'Пӯшидан',
+    backButton: 'Ба қафо',
+  closeButton: 'Close',
+    backButton: 'Back',
+  closeButton: '关闭',
+    backButton: '返回',
   today: string;
   yesterday: string;
   startChatAction: string;
