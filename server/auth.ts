@@ -147,10 +147,9 @@ export function revokeSessionToken(token: string): void {
       const exp = typeof parsed.exp === 'number' && Number.isFinite(parsed.exp)
         ? parsed.exp
         : Date.now() + SESSION_TTL_MS;
-      revokeSessionByJti(parsed.jti, exp)
+      revokeSessionByJti(parsed.jti, exp);
     }
-  }catch{
+  } catch {
+    // Ignore malformed token on logout
   }
-  }
-
-
+}
