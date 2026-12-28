@@ -708,6 +708,7 @@ export function ChatWindow({
     startY: number;
     baseOffset: number;
     locked: 'none' | 'horizontal' | 'vertical';
+    replyHapticFired?: boolean;
   } | null>(null);
   const suppressSwipeClickUntilRef = useRef<number>(0);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
@@ -2487,6 +2488,8 @@ export function ChatWindow({
   const SWIPE_OPEN_THRESHOLD = -36;
   const SWIPE_INSTANT_DELETE_THRESHOLD = -132;
   const SWIPE_MAX_LEFT_OFFSET = -176;
+  const SWIPE_REPLY_THRESHOLD = 58;
+  const SWIPE_MAX_RIGHT_OFFSET = 88;
 
   function clearLongPressTimer() {
     if (longPressTimerRef.current) {
@@ -2518,6 +2521,7 @@ export function ChatWindow({
         startY: e.clientY,
         baseOffset: swipedOpenMsgId === msgId ? SWIPE_REVEAL_OFFSET : 0,
         locked: 'none',
+        replyHapticFired: false,
       };
     } else {
       swipeDragRef.current = null;
@@ -2558,11 +2562,6 @@ export function ChatWindow({
         return;
       }
       if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-        // Only lock horizontal swipe when swiping left from closed state, or adjusting an already-open swipe
-        if (drag.baseOffset === 0 && dx > 0) {
-          drag.locked = 'vertical';
-          return;
-        }
         drag.locked = 'horizontal';
         clearLongPressTimer();
         setReactionTargetMsgId(null);
@@ -2582,7 +2581,18 @@ export function ChatWindow({
       }
     }
 
-    const nextOffset = Math.max(SWIPE_MAX_LEFT_OFFSET, Math.min(0, drag.baseOffset + dx));
+    const maxOffset = drag.baseOffset < 0 ? 0 : SWIPE_MAX_RIGHT_OFFSET;
+    const nextOffset = Math.max(SWIPE_MAX_LEFT_OFFSET, Math.min(maxOffset, drag.baseOffset + dx));
+    if (drag.baseOffset === 0 && nextOffset >= SWIPE_REPLY_THRESHOLD && !drag.replyHapticFired) {
+      drag.replyHapticFired = true;
+      try {
+        navigator.vibrate?.(12);
+      } catch {
+        // Ignore vibration unsupported
+      }
+    } else if (nextOffset < SWIPE_REPLY_THRESHOLD) {
+      drag.replyHapticFired = false;
+    }
     setActiveSwipe({ msgId: drag.msgId, offsetX: nextOffset });
   }
 
@@ -2610,13 +2620,22 @@ export function ChatWindow({
 
     suppressSwipeClickUntilRef.current = Date.now() + 220;
     const dx = e.clientX - drag.startX;
+    const maxOffset = drag.baseOffset < 0 ? 0 : SWIPE_MAX_RIGHT_OFFSET;
     const finalOffset = cancelled
       ? 0
-      : Math.max(SWIPE_MAX_LEFT_OFFSET, Math.min(0, drag.baseOffset + dx));
+      : Math.max(SWIPE_MAX_LEFT_OFFSET, Math.min(maxOffset, drag.baseOffset + dx));
     setActiveSwipe(null);
 
     if (cancelled) {
       setSwipedOpenMsgId(null);
+      return;
+    }
+
+    if (drag.baseOffset === 0 && finalOffset >= SWIPE_REPLY_THRESHOLD) {
+      const targetMsg = messages.find((m) => m.id === drag.msgId);
+      if (targetMsg) {
+        handleStartReply(targetMsg);
+      }
       return;
     }
 
@@ -3754,6 +3773,9 @@ export function ChatWindow({
               : 0;
             const showSwipeDeleteBtn = canDeleteMsg && swipeOffset < -4;
             const isStrongSwipeDelete = swipeOffset <= SWIPE_INSTANT_DELETE_THRESHOLD;
+            const showSwipeReplyBadge = swipeOffset > 6;
+            const replySwipeProgress = Math.min(1, Math.max(0, swipeOffset / SWIPE_REPLY_THRESHOLD));
+            const isReplySwipeReady = swipeOffset >= SWIPE_REPLY_THRESHOLD;
 
             return (
               <div
@@ -3791,6 +3813,22 @@ export function ChatWindow({
                   </div>
                 ) : (
                   <div className="relative w-full">
+                    {showSwipeReplyBadge && (
+                      <div
+                        style={{
+                          opacity: replySwipeProgress,
+                          transform: `translateY(-50%) scale(${0.7 + replySwipeProgress * 0.35})`,
+                        }}
+                        className={`pointer-events-none absolute left-1 top-1/2 z-10 w-9 h-9 rounded-full flex items-center justify-center transition-colors ${
+                          isReplySwipeReady
+                            ? 'tc-gradient-bg text-white shadow-md'
+                            : 'bg-[var(--tc-surface-2)] border border-[var(--tc-border)] text-[var(--tc-accent-cyan)]'
+                        }`}
+                        aria-hidden="true"
+                      >
+                        <Reply className="w-4 h-4" />
+                      </div>
+                    )}
                     {showSwipeDeleteBtn && (
                       <button
                         type="button"
