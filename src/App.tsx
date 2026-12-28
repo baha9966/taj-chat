@@ -2566,6 +2566,7 @@ const canGoBackInSidebar = activeTab !== 'chats' || chatFolder !== 'all';
     role="group"
     aria-label={t.languageLabel}
   >
+    {(['ru', 'tj', 'en', 'zh'] as const).map((code) => (
     <button
       key={code}
       type="button"
