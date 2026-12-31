@@ -7,16 +7,24 @@ import {
   BellOff,
   Cake,
   Check,
+  CheckCircle2,
+  Cloud,
+  Coins,
   Compass,
   Copy,
   Download,
+  EyeOff,
+  FileText,
+  Forward,
   Gift,
+  HelpCircle,
   Link2,
   Lock,
+  LogOut,
   Megaphone,
-  Menu,
   MessageSquarePlus,
   MessageSquareText,
+  MoreVertical,
   PartyPopper,
   Phone,
   PhoneIncoming,
@@ -27,16 +35,18 @@ import {
   Plus,
   QrCode,
   RefreshCw,
+  Reply,
   ScanLine,
   Search,
   Share,
   Share2,
   ShieldCheck,
   Smartphone,
+  Sparkles,
   Star,
   Trash2,
-  UserCircle2,
   UserPlus,
+  UserX,
   Users,
   Video,
   Wifi,
@@ -82,6 +92,7 @@ import {
   unsubscribePushOnServer,
   updateMyProfile,
 } from './api/client';
+import { ASSISTANT_COPY, AssistantChatView } from './components/AssistantChatView';
 import { AuthScreen } from './components/AuthScreen';
 import { Avatar } from './components/Avatar';
 import { BirthdaysModal } from './components/BirthdaysModal';
@@ -104,6 +115,18 @@ import { SwipeToDeleteRow } from './components/SwipeToDeleteRow';
 import { TajChatLogo } from './components/TajChatLogo';
 import { TypingIndicator } from './components/TypingIndicator';
 import { WeatherBar } from './components/WeatherWidget';
+import { RatesSettingsModal } from './components/RatesSettingsModal';
+import { HelpFeedbackModal } from './components/HelpFeedbackModal';
+import { TICKER_LABELS } from './utils/tickerSettings';
+import {
+  loadUserCloudSettings,
+  saveUserCloudSettings,
+  signInWithGoogleCloud,
+  signOutGoogleCloud,
+  subscribeCloudAuth,
+  type UserCloudSettings,
+} from './lib/firebase';
+import type { User as FirebaseAuthUser } from 'firebase/auth';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import { translations, type TranslationDict } from './i18n/translations';
@@ -130,7 +153,6 @@ import {
   getSavedAppIconVariant,
   saveAppIconVariant,
 } from './utils/appIcon';
-import type { UserCloudSettings } from './lib/firebase';
 import {
   buildBirthdayEntries,
   formatBirthdayDisplay,
@@ -270,6 +292,7 @@ function getInitialLegalRoute(): LegalDocTab | null {
   const path = window.location.pathname.replace(/\/+$/, '').toLowerCase();
   if (path === '/privacy') return 'privacy';
   if (path === '/terms') return 'terms';
+  if (path === '/offer') return 'offer';
   if (path === '/delete-account') return 'delete-account';
   return null;
 }
@@ -310,6 +333,15 @@ export default function App() {
   const [phoneContactError, setPhoneContactError] = useState('');
   const [phoneContactRemovingId, setPhoneContactRemovingId] = useState<string | null>(null);
   const [appMenuOpen, setAppMenuOpen] = useState(false);
+  const [storyComposerOpen, setStoryComposerOpen] = useState(false);
+  const [ratesModalOpen, setRatesModalOpen] = useState(false);
+  const [helpModalOpen, setHelpModalOpen] = useState(false);
+  const [menuLegalModalTab, setMenuLegalModalTab] = useState<LegalDocTab | null>(null);
+  const [cloudSyncModalOpen, setCloudSyncModalOpen] = useState(false);
+  const [cloudUser, setCloudUser] = useState<FirebaseAuthUser | null>(null);
+  const [cloudBusy, setCloudBusy] = useState(false);
+  const [cloudNotice, setCloudNotice] = useState('');
+  const [cloudError, setCloudError] = useState('');
   const [menuUpdateStatus, setMenuUpdateStatus] = useState<'idle' | 'checking' | 'up-to-date'>('idle');
   const [menuQrModalOpen, setMenuQrModalOpen] = useState(false);
   const [qrContactModalOpen, setQrContactModalOpen] = useState(false);
@@ -383,6 +415,13 @@ export default function App() {
   const [installModalOpen, setInstallModalOpen] = useState(false);
   const { isStandalone, isIOS, isAndroid, canInstallNative, showIosGuide, promptInstall } =
     usePWAInstall();
+  const handleDownloadAppClick = useCallback(async () => {
+    if (canInstallNative) {
+      const accepted = await promptInstall();
+      if (accepted) return;
+    }
+    setInstallModalOpen(true);
+  }, [canInstallNative, promptInstall]);
   const { isOnline, justCameOnline } = useOnlineStatus();
   const [pwaUpdateAvailable, setPwaUpdateAvailable] = useState(false);
   const updateSwRef = useRef<((reloadPage?: boolean) => Promise<void>) | null>(null);
@@ -428,6 +467,17 @@ export default function App() {
   } | null>(null);
   const [globalSearchResults, setGlobalSearchResults] = useState<GlobalSearchResult[]>([]);
   const [globalSearchLoading, setGlobalSearchLoading] = useState(false);
+  const [phoneSearchResults, setPhoneSearchResults] = useState<UserPublic[]>([]);
+  const [phoneSearchLoading, setPhoneSearchLoading] = useState(false);
+  const [phoneSearchChecked, setPhoneSearchChecked] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [longPressMenu, setLongPressMenu] = useState<
+    | { kind: 'chat'; chat: ChatSummary }
+    | { kind: 'contact'; contact: UserPublic }
+    | null
+  >(null);
+  const [actionToast, setActionToast] = useState<string | null>(null);
+  const actionToastTimerRef = useRef<number | null>(null);
   const [jumpToMessageId, setJumpToMessageId] = useState<string | null>(null);
   const [queuedMessages, setQueuedMessages] = useState<QueuedOutgoingMessage[]>([]);
   const flushingOutboxRef = useRef(false);
@@ -467,6 +517,13 @@ export default function App() {
   useEffect(() => {
     applyAppIconToDocument(getSavedAppIconVariant());
     initAudioUnlock();
+  }, []);
+
+  useEffect(() => {
+    const unsub = subscribeCloudAuth((fbUser) => {
+      setCloudUser(fbUser);
+    });
+    return () => unsub();
   }, []);
 
   // Restore existing session on app startup / refresh without requiring re-login
@@ -2138,14 +2195,6 @@ export default function App() {
     window.location.reload();
   }, [pwaUpdateAvailable]);
 
-  const handleDownloadAppClick = useCallback(async (): Promise<void> => {
-    if (canInstallNative) {
-      const accepted = await promptInstall();
-      if (accepted) return;
-    }
-    setInstallModalOpen(true);
-  }, [canInstallNative, promptInstall]);
-
   const hiddenChatIdSet = useMemo(
     () => new Set(currentUser?.hiddenChatIds || []),
     [currentUser?.hiddenChatIds],
@@ -2165,13 +2214,76 @@ export default function App() {
   const visibleChats = useMemo(() => {
     const visible = chats.filter((c) => !hiddenChatIdSet.has(c.id) && !lockedChatIdSet.has(c.id));
     return [...visible].sort((a, b) => {
-      const aPinned = pinnedChatIdSet.has(a.id);
-      const bPinned = pinnedChatIdSet.has(b.id);
+      const aIdx = pinnedChatIds.indexOf(a.id);
+      const bIdx = pinnedChatIds.indexOf(b.id);
+      const aPinned = aIdx !== -1;
+      const bPinned = bIdx !== -1;
       if (aPinned && !bPinned) return -1;
       if (!aPinned && bPinned) return 1;
+      if (aPinned && bPinned) return aIdx - bIdx;
       return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
     });
-  }, [chats, hiddenChatIdSet, lockedChatIdSet, pinnedChatIdSet]);
+  }, [chats, hiddenChatIdSet, lockedChatIdSet, pinnedChatIds]);
+
+  const showActionToast = useCallback((text: string) => {
+    setActionToast(text);
+    if (actionToastTimerRef.current !== null) {
+      window.clearTimeout(actionToastTimerRef.current);
+    }
+    actionToastTimerRef.current = window.setTimeout(() => {
+      setActionToast(null);
+      actionToastTimerRef.current = null;
+    }, 2200);
+  }, []);
+
+  const handleShareForwardPayload = useCallback(
+    async (title: string, text: string, url?: string) => {
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        try {
+          await navigator.share(url ? { title, text, url } : { title, text });
+          return;
+        } catch {
+          // User canceled or share unsupported; fall back to clipboard
+        }
+      }
+      const combined = url ? `${text}\n${url}`.trim() : text.trim();
+      try {
+        await navigator.clipboard.writeText(combined);
+        showActionToast(t.chatActionCopied);
+      } catch {
+        // Ignore clipboard errors
+      }
+    },
+    [showActionToast, t.chatActionCopied],
+  );
+
+  const handlePinContactToTop = useCallback(
+    async (contact: UserPublic) => {
+      const existing = chats.find(
+        (c) => c.type === 'direct' && c.participants.some((p) => p.id === contact.id),
+      );
+      if (existing) {
+        if (hiddenChatIdSet.has(existing.id)) {
+          await handleUnhideChat(existing.id);
+        }
+        await handleTogglePinChat(existing.id);
+        setActiveTab('chats');
+        setChatFolder('all');
+        return;
+      }
+      try {
+        const res = await createChat({ type: 'direct', participantIds: [contact.id] });
+        setChats((prev) => (prev.some((c) => c.id === res.chat.id) ? prev : [res.chat, ...prev]));
+        const pinRes = await pinChat(res.chat.id);
+        setCurrentUser(pinRes.user);
+        setActiveTab('chats');
+        setChatFolder('all');
+      } catch {
+        // Ignore transient error
+      }
+    },
+    [chats, hiddenChatIdSet, handleUnhideChat, handleTogglePinChat],
+  );
 
   const hiddenChats = useMemo(
     () =>
@@ -2201,6 +2313,21 @@ export default function App() {
     [visibleChats, hiddenChats, lockedChats],
   );
 
+  const chatSearchTrimmed = chatSearch.trim();
+  const chatSearchIsPhone = useMemo(() => isPhoneSearchQuery(chatSearchTrimmed), [chatSearchTrimmed]);
+  const chatSearchNormalizedPhone = useMemo(
+    () => (chatSearchIsPhone ? normalizePhone(chatSearchTrimmed) : null),
+    [chatSearchIsPhone, chatSearchTrimmed],
+  );
+  const chatSearchMatchesSelf = useMemo(() => {
+    if (!currentUser || !chatSearchNormalizedPhone) return false;
+    const ownPrimary = currentUser.phone ? normalizePhone(currentUser.phone) : null;
+    const ownSecondary = currentUser.secondaryPhone
+      ? normalizePhone(currentUser.secondaryPhone)
+      : null;
+    return ownPrimary === chatSearchNormalizedPhone || ownSecondary === chatSearchNormalizedPhone;
+  }, [currentUser, chatSearchNormalizedPhone]);
+
   const filteredChats = useMemo(() => {
     const byFolder =
       chatFolder === 'locked'
@@ -2217,13 +2344,38 @@ export default function App() {
             });
     const q = chatSearch.trim().toLowerCase();
     if (!q || !currentUser) return byFolder;
+    const phoneHitIds = chatSearchIsPhone ? new Set(phoneSearchResults.map((u) => u.id)) : null;
+    const queryDigits = chatSearchIsPhone ? chatSearchTrimmed.replace(/\D/g, '') : '';
     return byFolder.filter((c) => {
       const title = getChatDisplayTitle(c, currentUser.id, t).toLowerCase();
       const last = c.lastMessage?.text?.toLowerCase() || '';
       const preview = formatMessagePreview(c.lastMessage, t).toLowerCase();
-      return title.includes(q) || last.includes(q) || preview.includes(q);
+      if (title.includes(q) || last.includes(q) || preview.includes(q)) return true;
+      if (phoneHitIds && c.type === 'direct') {
+        const peer = c.participants.find((p) => p.id !== currentUser.id);
+        if (peer) {
+          if (phoneHitIds.has(peer.id)) return true;
+          if (queryDigits.length >= 6) {
+            const phones = [peer.maskedPhone, ...(peer.maskedPhones || [])].filter(Boolean) as string[];
+            if (phones.some((p) => p.replace(/\D/g, '').includes(queryDigits))) return true;
+          }
+        }
+      }
+      return false;
     });
-  }, [visibleChats, hiddenChats, lockedChats, lockedUnlockedInSession, chatFolder, chatSearch, currentUser, t]);
+  }, [
+    visibleChats,
+    hiddenChats,
+    lockedChats,
+    lockedUnlockedInSession,
+    chatFolder,
+    chatSearch,
+    chatSearchTrimmed,
+    chatSearchIsPhone,
+    phoneSearchResults,
+    currentUser,
+    t,
+  ]);
 
   const openChatSafely = useCallback(
     (chatId: string, jumpMessageId?: string) => {
@@ -2422,6 +2574,165 @@ export default function App() {
     };
   }, [currentUser?.id, isOnline, chatSearch]);
 
+  // Debounced phone number lookup in chat search to check Taj Chat registration
+  useEffect(() => {
+    if (!currentUser || !isOnline || !chatSearchIsPhone) {
+      setPhoneSearchResults([]);
+      setPhoneSearchLoading(false);
+      setPhoneSearchChecked(false);
+      return;
+    }
+    const q = chatSearchTrimmed;
+    let cancelled = false;
+    setPhoneSearchLoading(true);
+    setPhoneSearchChecked(false);
+    const timer = window.setTimeout(() => {
+      void searchUsers(q)
+        .then((res) => {
+          if (!cancelled) {
+            setPhoneSearchResults(res.users || []);
+            setPhoneSearchChecked(true);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setPhoneSearchResults([]);
+            setPhoneSearchChecked(false);
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setPhoneSearchLoading(false);
+        });
+    }, 220);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [currentUser?.id, isOnline, chatSearchIsPhone, chatSearchTrimmed]);
+
+  const renderPhoneSearchCard = () => {
+    if (!chatSearchIsPhone || !currentUser) return null;
+    const displayPhone = chatSearchNormalizedPhone || chatSearchTrimmed;
+    return (
+      <div className="mb-2 rounded-2xl border border-[var(--tc-border)] bg-[var(--tc-surface-2)]/80 p-2.5 space-y-2">
+        <div className="flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wider text-[var(--tc-text-subtle)] px-0.5">
+          <Phone className="w-3 h-3 text-[var(--tc-accent-cyan)] shrink-0" />
+          <span className="truncate">{t.phoneSearchSectionTitle}</span>
+        </div>
+
+        {chatSearchMatchesSelf ? (
+          <div className="flex items-center gap-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-2">
+            <Avatar
+              name={currentUser.displayName}
+              imageUrl={currentUser.avatarUrl}
+              color={currentUser.avatarColor}
+              size="md"
+              isOnline
+            />
+            <div className="flex-1 min-w-0">
+              <div className="text-[13px] font-semibold text-[var(--tc-text)] truncate">
+                {currentUser.displayName}
+              </div>
+              <div className="flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{t.phoneSearchYourNumber}</span>
+              </div>
+              <div className="text-[11px] font-mono-tabular text-[var(--tc-text-muted)] truncate">
+                {displayPhone}
+              </div>
+            </div>
+          </div>
+        ) : phoneSearchLoading ? (
+          <div className="px-2 py-2.5 text-xs text-[var(--tc-text-muted)]">...</div>
+        ) : phoneSearchResults.length > 0 ? (
+          <div className="space-y-1.5">
+            {phoneSearchResults.slice(0, 5).map((u) => {
+              const phoneLabel =
+                u.maskedPhones?.join(' · ') || u.maskedPhone || displayPhone;
+              return (
+                <div
+                  key={u.id}
+                  className="flex items-center gap-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-2"
+                >
+                  <Avatar
+                    name={u.displayName}
+                    imageUrl={u.avatarUrl}
+                    color={u.avatarColor}
+                    size="md"
+                    isOnline={Boolean(u.isOnline)}
+                  />
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[13px] font-semibold text-[var(--tc-text)] truncate">
+                      {u.displayName}
+                    </div>
+                    <div className="flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{t.phoneSearchRegistered}</span>
+                    </div>
+                    <div className="text-[10.5px] font-mono-tabular text-[var(--tc-text-muted)] truncate">
+                      {phoneLabel}
+                      {u.username ? ` · @${u.username}` : ''}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleStartContactChat(u)}
+                    className="min-h-[32px] px-3 rounded-lg tc-gradient-bg text-white text-[11px] font-bold shrink-0 cursor-pointer tc-press"
+                  >
+                    {t.phoneSearchOpenChat}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        ) : chatSearchNormalizedPhone && phoneSearchChecked ? (
+          <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 px-2.5 py-2.5 space-y-2">
+            <div className="flex items-start gap-2">
+              <UserX className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <div className="text-[12.5px] font-bold font-mono-tabular text-[var(--tc-text)] truncate">
+                  {displayPhone}
+                </div>
+                <div className="text-[11.5px] font-semibold text-amber-700 dark:text-amber-300">
+                  {t.phoneSearchNotRegistered}
+                </div>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => void handleInviteToTajChat()}
+                className="min-h-[32px] px-3 rounded-lg tc-gradient-bg text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer tc-press"
+              >
+                <Share className="w-3 h-3 shrink-0" />
+                <span>{t.inviteToTajChatButton}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPhoneContact1(displayPhone);
+                  setPhoneContact2('');
+                  setPhoneContactName('');
+                  setPhoneContactError('');
+                  setAddContactTab('phones');
+                  setAddContactOpen(true);
+                }}
+                className="min-h-[32px] px-3 rounded-lg bg-[var(--tc-surface)] border border-[var(--tc-border)] text-[var(--tc-accent-cyan)] text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer tc-press"
+              >
+                <UserPlus className="w-3 h-3 shrink-0" />
+                <span>{t.addContactButton}</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="px-2 py-1.5 text-[11.5px] text-[var(--tc-text-muted)]">
+            {t.phoneSearchEnterMore}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   useEffect(() => {
     chatFolderRef.current = chatFolder;
   }, [chatFolder]);
@@ -2522,7 +2833,7 @@ export default function App() {
     );
   }
 
-  const showMobileChat = Boolean(activeChat && activeTab !== 'profile');
+  const showMobileChat = Boolean((activeChat || assistantOpen) && activeTab !== 'profile');
   const canGoBackInSidebar = activeTab !== 'chats' || chatFolder !== 'all';
   const handleSidebarBack = () => {
     if (activeTab !== 'chats') {
@@ -2541,78 +2852,68 @@ export default function App() {
         } relative flex-col w-full md:w-80 lg:w-96 h-full border-r border-[var(--tc-border)] bg-[var(--tc-surface)] shrink-0`}
       >
         {/* Top App Bar (48px) */}
-        <header className="h-12 shrink-0 px-2.5 border-b border-[var(--tc-border)] flex items-center justify-between gap-1.5 bg-[var(--tc-surface)]">
-          <div className="flex items-center gap-1.5 min-w-0">
+        <header className="h-12 shrink-0 px-1.5 sm:px-2 border-b border-[var(--tc-border)] flex items-center justify-between gap-1 bg-[var(--tc-surface)]">
+          <div className="flex items-center gap-1 min-w-0">
             {canGoBackInSidebar ? (
               <button
                 type="button"
                 onClick={handleSidebarBack}
                 aria-label={t.backButton}
                 title={t.backButton}
-                className="w-9 h-9 flex items-center justify-center rounded-xl text-[var(--tc-text)] hover:bg-[var(--tc-surface-2)] tc-press cursor-pointer shrink-0"
+                className="w-8 h-8 flex items-center justify-center rounded-xl text-[var(--tc-text)] hover:bg-[var(--tc-surface-2)] tc-press cursor-pointer shrink-0"
               >
-                <ArrowLeft className="w-[19px] h-[19px]" />
+                <ArrowLeft className="w-[18px] h-[18px]" />
               </button>
             ) : (
               <button
                 type="button"
-                onClick={() => setAppMenuOpen(true)}
-                aria-label="Menu"
-                className="w-8 h-8 flex items-center justify-center rounded-lg text-[var(--tc-text)] hover:bg-[var(--tc-surface-2)] tc-press cursor-pointer shrink-0"
+                onClick={() => {
+                  setActiveTab('chats');
+                  setStoryComposerOpen(true);
+                }}
+                aria-label={t.addStoryButton}
+                title={t.addStoryButton}
+                className="relative flex items-center justify-center rounded-full p-[1.5px] border border-dashed border-[var(--tc-border-strong)] hover:border-[var(--tc-accent-cyan)] tc-press cursor-pointer shrink-0"
               >
-                <Menu className="w-[18px] h-[18px]" />
+                <Avatar
+                  name={currentUser.displayName}
+                  imageUrl={currentUser.avatarUrl}
+                  color={currentUser.avatarColor}
+                  size="xs"
+                />
+                <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full tc-gradient-bg text-white border-[1.5px] border-[var(--tc-surface)] flex items-center justify-center">
+                  <Plus className="w-2.5 h-2.5" />
+                </span>
               </button>
             )}
-            <TajChatLogo size={26} className="shrink-0 rounded-[8px] ring-1 ring-black/10 dark:ring-white/15" />
-            <span className="font-display text-[15px] font-bold tracking-tight text-[var(--tc-text)] truncate">
+            <TajChatLogo size={24} className="shrink-0 rounded-[8px] ring-1 ring-black/10 dark:ring-white/15" />
+            <span className="hidden min-[360px]:inline md:hidden font-display text-[14px] font-bold tracking-tight text-[var(--tc-text)] truncate">
               {t.appName}
             </span>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
-            {/* Compact RU/TJ/EN/中文 Switch */}
-            <div
-              className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--tc-input)] border border-[var(--tc-border)]"
-              role="group"
-              aria-label={t.languageLabel}
-            >
-              {(['ru', 'tj', 'en', 'zh'] as const).map((code) => (
-                <button
-                  key={code}
-                  type="button"
-                  onClick={() => handleChangeLang(code)}
-                  className={`min-h-[26px] px-1.5 rounded-md text-[10px] font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 tc-press ${
-                    lang === code
-                      ? 'tc-gradient-bg text-white'
-                      : 'text-[var(--tc-text-muted)] hover:text-[var(--tc-text)]'
-                  }`}
-                >
-                  {code === 'zh' ? '中文' : code.toUpperCase()}
-                </button>
-              ))}
-            </div>
-
-            {/* Cross-App Share Link Button */}
+          <div className="flex items-center gap-0.5 shrink-0">
+            {/* Compact Language Cycle Switch (RU -> TJ -> EN -> 中文) */}
             <button
               type="button"
               onClick={() => {
-                setInviteCopied(false);
-                setPersonalInviteCopied(false);
-                setInviteModalOpen(true);
+                const order = ['ru', 'tj', 'en', 'zh'] as const;
+                const next = order[(order.indexOf(lang) + 1) % order.length];
+                handleChangeLang(next);
               }}
-              className="w-8 h-8 flex items-center justify-center rounded-lg bg-[var(--tc-surface-2)] border border-[var(--tc-border)] text-[var(--tc-accent-cyan)] hover:opacity-90 tc-press cursor-pointer shrink-0"
-              aria-label={t.crossAppShareTitle}
-              title={t.crossAppShareTitle}
+              aria-label={t.languageLabel}
+              title={t.languageLabel}
+              className="h-[26px] sm:h-7 px-1.5 rounded-lg bg-[var(--tc-input)] border border-[var(--tc-border)] text-[9.5px] font-bold text-[var(--tc-text)] hover:border-[var(--tc-border-strong)] cursor-pointer whitespace-nowrap shrink-0 tc-press"
             >
-              <Share2 className="w-3.5 h-3.5" />
+              {lang === 'zh' ? '中文' : lang.toUpperCase()}
             </button>
 
-            {/* Download / Install App Icon Button */}
+            {/* Download App Button */}
             {!isStandalone && (
               <button
                 type="button"
                 onClick={() => void handleDownloadAppClick()}
-                className="w-8 h-8 flex items-center justify-center rounded-lg bg-[var(--tc-surface-2)] border border-[var(--tc-border)] text-[var(--tc-accent-cyan)] hover:opacity-90 tc-press cursor-pointer shrink-0"
+                className="w-[26px] h-[26px] sm:w-7 sm:h-7 flex items-center justify-center rounded-lg bg-[var(--tc-surface-2)] border border-[var(--tc-border)] text-[var(--tc-accent-cyan)] hover:opacity-90 tc-press cursor-pointer shrink-0"
                 aria-label={t.installAppButton}
                 title={t.installAppButton}
               >
@@ -2620,24 +2921,27 @@ export default function App() {
               </button>
             )}
 
-            {/* Primary New Chat Action */}
+            {/* Three-dots Menu Button (last) */}
             <button
               type="button"
-              onClick={() => setNewChatOpen(true)}
-              className="w-8 h-8 flex items-center justify-center rounded-lg tc-gradient-bg text-white tc-shadow-glow tc-press cursor-pointer shrink-0"
-              aria-label={t.newChatButton}
-              title={t.newChatButton}
+              onClick={() => setAppMenuOpen(true)}
+              aria-label="Menu"
+              className="w-[24px] h-[26px] sm:w-7 sm:h-7 flex items-center justify-center rounded-lg text-[var(--tc-text)] hover:bg-[var(--tc-surface-2)] tc-press cursor-pointer shrink-0"
             >
-              <MessageSquarePlus className="w-3.5 h-3.5" />
+              <MoreVertical className="w-[17px] h-[17px]" />
             </button>
           </div>
         </header>
 
-        {/* Live Online Weather Forecast Bar */}
-        <WeatherBar lang={lang} t={t} />
+        {/* Live Online Weather Forecast & Rotating FX/Gold Ticker Bar */}
+        <WeatherBar
+          lang={lang}
+          t={t}
+          onOpenRatesSettings={() => setRatesModalOpen(true)}
+        />
 
-        {/* Desktop 4-Tab Segmented Navigation */}
-        <div className="hidden md:grid grid-cols-4 gap-1 p-1 border-b border-[var(--tc-border)] bg-[var(--tc-input)]">
+        {/* Desktop 3-Tab Segmented Navigation */}
+        <div className="hidden md:grid grid-cols-3 gap-1 p-1 border-b border-[var(--tc-border)] bg-[var(--tc-input)]">
           <button
             type="button"
             onClick={() => setActiveTab('chats')}
@@ -2676,22 +2980,6 @@ export default function App() {
             <Users className="w-3.5 h-3.5" />
             <span>{t.contactsTab}</span>
           </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('profile');
-              setActiveChatId(null);
-            }}
-            className={`min-h-[38px] px-1 rounded-lg text-[10.5px] font-semibold flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer whitespace-nowrap tc-press ${
-              activeTab === 'profile'
-                ? 'bg-[var(--tc-surface)] text-[var(--tc-accent-cyan)] border border-[var(--tc-border)] shadow-xs'
-                : 'text-[var(--tc-text-muted)] hover:text-[var(--tc-text)]'
-            }`}
-          >
-            <UserCircle2 className="w-3.5 h-3.5" />
-            <span>{t.profileTab}</span>
-          </button>
         </div>
 
         {/* Gentle prompt for legacy accounts without a phone number */}
@@ -2702,10 +2990,7 @@ export default function App() {
               <p className="text-xs text-[var(--tc-text)] leading-relaxed">{t.missingPhoneBanner}</p>
               <button
                 type="button"
-                onClick={() => {
-                  setActiveTab('profile');
-                  setActiveChatId(null);
-                }}
+                onClick={() => setAppMenuOpen(true)}
                 className="mt-1.5 text-xs font-bold text-[var(--tc-accent-cyan)] underline underline-offset-2 cursor-pointer"
               >
                 {t.addPhoneAction}
@@ -2825,6 +3110,9 @@ export default function App() {
                 onApplyUpdate={handleApplyAppUpdate}
                 pwaUpdateAvailable={pwaUpdateAvailable}
                 onAccountDeleted={handleAccountDeleted}
+                onOpenStarred={() => setStarredModalOpen(true)}
+                onOpenBroadcasts={() => setBroadcastModalOpen(true)}
+                onOpenDiscover={() => setDiscoverModalOpen(true)}
                 onBack={() => setActiveTab('chats')}
                 onLogout={handleLogout}
               />
@@ -2840,8 +3128,18 @@ export default function App() {
                     value={chatSearch}
                     onChange={(e) => setChatSearch(e.target.value)}
                     placeholder={t.searchChatsPlaceholder}
-                    className="w-full min-h-[36px] pl-8.5 pr-3 rounded-xl bg-[var(--tc-input)] border border-[var(--tc-border)] text-xs sm:text-[13px] text-[var(--tc-text)] placeholder:text-[var(--tc-text-subtle)] focus:outline-none focus:border-[var(--tc-accent-cyan)]"
+                    className="w-full min-h-[36px] pl-8.5 pr-8 rounded-xl bg-[var(--tc-input)] border border-[var(--tc-border)] text-xs sm:text-[13px] text-[var(--tc-text)] placeholder:text-[var(--tc-text-subtle)] focus:outline-none focus:border-[var(--tc-accent-cyan)]"
                   />
+                  {chatSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setChatSearch('')}
+                      aria-label="Clear"
+                      className="w-6 h-6 rounded-full flex items-center justify-center text-[var(--tc-text-subtle)] hover:text-[var(--tc-text)] hover:bg-[var(--tc-surface-2)] absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
               <div
@@ -2850,6 +3148,7 @@ export default function App() {
                 }}
                 className="flex-1 overflow-y-auto overflow-x-hidden px-1.5 space-y-0.5"
               >
+                {renderPhoneSearchCard()}
                 {filteredChats.map((chat) => {
                   const title = getChatDisplayTitle(chat, currentUser.id, t);
                   const peer =
@@ -2878,6 +3177,7 @@ export default function App() {
                       openKey={swipeOpenKey}
                       onOpenChange={setSwipeOpenKey}
                       onDelete={() => handleHideChat(chat.id)}
+                      onLongPress={() => setLongPressMenu({ kind: 'chat', chat })}
                       deleteLabel={t.deleteMessage}
                       enabled={chat.type !== 'saved' && chatFolder !== 'archive'}
                       roundedClassName="rounded-xl"
@@ -3138,6 +3438,7 @@ export default function App() {
                 openKey={swipeOpenKey}
                 onOpenChange={setSwipeOpenKey}
                 onDelete={() => handleToggleSavedContact(contact.id, contact)}
+                onLongPress={() => setLongPressMenu({ kind: 'contact', contact })}
                 deleteLabel={t.deleteMessage}
                 enabled={isSaved}
                 roundedClassName="rounded-2xl"
@@ -3609,6 +3910,8 @@ export default function App() {
               stories={stories}
               currentUser={currentUser}
               t={t}
+              composerOpen={storyComposerOpen}
+              onComposerOpenChange={setStoryComposerOpen}
               onStoryCreated={(created) =>
                 setStories((prev) =>
                   prev.some((s) => s.id === created.id) ? prev : [created, ...prev],
@@ -3671,51 +3974,37 @@ export default function App() {
                   value={chatSearch}
                   onChange={(e) => setChatSearch(e.target.value)}
                   placeholder={t.searchChatsPlaceholder}
-                  className="w-full min-h-[36px] pl-8.5 pr-3 rounded-xl bg-[var(--tc-input)] border border-[var(--tc-border)] text-xs sm:text-[13px] text-[var(--tc-text)] placeholder:text-[var(--tc-text-subtle)] focus:outline-none focus:border-[var(--tc-accent-cyan)]"
+                  className="w-full min-h-[36px] pl-8.5 pr-8 rounded-xl bg-[var(--tc-input)] border border-[var(--tc-border)] text-xs sm:text-[13px] text-[var(--tc-text)] placeholder:text-[var(--tc-text-subtle)] focus:outline-none focus:border-[var(--tc-accent-cyan)]"
                 />
-              </div>
-
-              {/* Unified Utility Action Bar: Starred, Broadcasts, Discover Channels & Communities */}
-              <div className="grid grid-cols-3 rounded-lg bg-[var(--tc-input)] border border-[var(--tc-border)] divide-x divide-[var(--tc-border)] overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => setStarredModalOpen(true)}
-                  className="min-h-[30px] px-1.5 hover:bg-[var(--tc-surface-2)] text-[10.5px] font-semibold text-[var(--tc-text)] flex items-center justify-center gap-1 cursor-pointer transition-colors truncate"
-                  title={t.starredMessagesTitle}
-                >
-                  <Star className="w-3 h-3 text-amber-500 shrink-0" />
-                  <span className="truncate">{t.starredMessagesTitle}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setBroadcastModalOpen(true)}
-                  className="min-h-[30px] px-1.5 hover:bg-[var(--tc-surface-2)] text-[10.5px] font-semibold text-[var(--tc-text)] flex items-center justify-center gap-1 cursor-pointer transition-colors truncate"
-                  title={t.broadcastsTitle}
-                >
-                  <Megaphone className="w-3 h-3 text-[var(--tc-accent-cyan)] shrink-0" />
-                  <span className="truncate">{t.broadcastsTitle}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDiscoverModalOpen(true)}
-                  className="min-h-[30px] px-1.5 hover:bg-[var(--tc-surface-2)] text-[10.5px] font-semibold text-[var(--tc-text)] flex items-center justify-center gap-1 cursor-pointer transition-colors truncate"
-                  title={t.discoverTitle}
-                >
-                  <Compass className="w-3 h-3 text-sky-500 shrink-0" />
-                  <span className="truncate">{t.discoverTitle}</span>
-                </button>
+                {chatSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setChatSearch('')}
+                    aria-label="Clear"
+                    className="w-6 h-6 rounded-full flex items-center justify-center text-[var(--tc-text-subtle)] hover:text-[var(--tc-text)] hover:bg-[var(--tc-surface-2)] absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
 
               {/* Chat Folder Filter Tabs */}
               <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('contacts')}
+                  aria-label={t.contactsTab}
+                  title={t.contactsTab}
+                  className="min-h-[28px] w-[28px] flex items-center justify-center rounded-lg bg-[var(--tc-input)] border border-[var(--tc-border)] text-[var(--tc-accent-cyan)] hover:border-[var(--tc-border-strong)] shrink-0 transition-all cursor-pointer tc-press"
+                >
+                  <Users className="w-3.5 h-3.5" />
+                </button>
                 {(
                   [
                     { id: 'all', label: t.folderAll, count: folderCounts.all },
                     { id: 'direct', label: t.folderDirect, count: folderCounts.direct },
                     { id: 'group', label: t.folderGroups, count: folderCounts.group },
                     { id: 'unread', label: t.folderUnread, count: folderCounts.unread },
-                    { id: 'archive', label: t.folderArchive, count: folderCounts.archive },
-                    { id: 'locked', label: t.folderLocked, count: folderCounts.locked },
                   ] as Array<{ id: ChatFolder; label: string; count: number }>
                 ).map((folder) => {
                   const active = chatFolder === folder.id;
@@ -3723,23 +4012,13 @@ export default function App() {
                     <button
                       key={folder.id}
                       type="button"
-                      onClick={() => {
-                        if (folder.id === 'locked' && !lockedUnlockedInSession) {
-                          setPendingLockedChatOpen(null);
-                          setLockedFolderPinPrompt(
-                            hasSavedPin(currentUser.id) ? 'unlock' : 'setup',
-                          );
-                          return;
-                        }
-                        setChatFolder(folder.id);
-                      }}
+                      onClick={() => setChatFolder(folder.id)}
                       className={`min-h-[28px] px-2 rounded-lg text-[11px] font-semibold flex items-center gap-1 whitespace-nowrap shrink-0 transition-all cursor-pointer tc-press ${
                         active
                           ? 'tc-gradient-bg text-white shadow-sm'
                           : 'bg-[var(--tc-input)] border border-[var(--tc-border)] text-[var(--tc-text-muted)] hover:border-[var(--tc-border-strong)] hover:text-[var(--tc-text)]'
                       }`}
                     >
-                      {folder.id === 'locked' && <Lock className="w-2.5 h-2.5 shrink-0" />}
                       <span>{folder.label}</span>
                       {folder.count > 0 && (
                         <span
@@ -3762,7 +4041,57 @@ export default function App() {
               }}
               className="flex-1 overflow-y-auto overflow-x-hidden px-1.5 py-1 pb-20 md:pb-3 space-y-0.5"
             >
-              {filteredChats.length === 0 && chatSearch.trim().length < 2 ? (
+              {renderPhoneSearchCard()}
+              {!chatSearchIsPhone &&
+                chatFolder === 'all' &&
+                (() => {
+                  const q = chatSearch.trim().toLowerCase();
+                  const copy = ASSISTANT_COPY[lang] || ASSISTANT_COPY.ru;
+                  const matches =
+                    !q ||
+                    copy.name.toLowerCase().includes(q) ||
+                    'помощник'.includes(q) ||
+                    'assistant'.includes(q) ||
+                    'gemini'.includes(q) ||
+                    'чимини'.includes(q) ||
+                    'ёвар'.includes(q) ||
+                    'ai'.includes(q) ||
+                    'ии'.includes(q);
+                  if (!matches) return null;
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveChatId(null);
+                        setActiveTab('chats');
+                        setAssistantOpen(true);
+                      }}
+                      className={`w-full min-h-[58px] flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-left transition-all cursor-pointer tc-press ${
+                        assistantOpen
+                          ? 'tc-gradient-soft border border-[var(--tc-border-strong)]'
+                          : 'hover:bg-[var(--tc-surface-2)] border border-transparent'
+                      }`}
+                    >
+                      <div className="w-11 h-11 rounded-full tc-gradient-bg tc-shadow-glow text-white flex items-center justify-center shrink-0">
+                        <Sparkles className="w-5 h-5" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[14px] font-semibold text-[var(--tc-text)] truncate">
+                            {copy.name}
+                          </span>
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-[var(--tc-surface-2)] border border-[var(--tc-border)] text-[var(--tc-accent-cyan)] shrink-0">
+                            AI
+                          </span>
+                        </div>
+                        <div className="text-[12.5px] text-[var(--tc-text-muted)] truncate mt-0.5">
+                          {copy.listPreview}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })()}
+              {filteredChats.length === 0 && !chatSearchIsPhone && chatSearch.trim().length < 2 ? (
                 chatFolder === 'locked' ? (
                   <div className="py-12 text-center px-6 space-y-1">
                     <Lock className="w-7 h-7 text-amber-500 mx-auto mb-2" />
@@ -3818,6 +4147,7 @@ export default function App() {
                       openKey={swipeOpenKey}
                       onOpenChange={setSwipeOpenKey}
                       onDelete={() => handleHideChat(chat.id)}
+                      onLongPress={() => setLongPressMenu({ kind: 'chat', chat })}
                       deleteLabel={t.deleteMessage}
                       enabled={chat.type !== 'saved' && chatFolder !== 'archive'}
                       roundedClassName="rounded-xl"
@@ -3825,7 +4155,10 @@ export default function App() {
                       <div className="relative group">
                       <button
                         type="button"
-                        onClick={() => setActiveChatId(chat.id)}
+                        onClick={() => {
+                          setAssistantOpen(false);
+                          setActiveChatId(chat.id);
+                        }}
                         className={`w-full min-h-[58px] flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-left transition-all cursor-pointer tc-press ${
                           isActive
                             ? 'tc-gradient-soft border border-[var(--tc-border-strong)]'
@@ -4029,10 +4362,10 @@ export default function App() {
           </button>
         )}
 
-        {/* Mobile Bottom 4-Tab Navigation Bar (56px) */}
+        {/* Mobile Bottom 3-Tab Navigation Bar (56px) */}
         {!showMobileChat && (
           <nav
-            className="md:hidden fixed bottom-0 left-0 right-0 min-h-[56px] pt-1 pb-[max(0.375rem,env(safe-area-inset-bottom))] z-30 bg-[var(--tc-surface)]/95 backdrop-blur-md border-t border-[var(--tc-border)] grid grid-cols-4 items-center"
+            className="md:hidden fixed bottom-0 left-0 right-0 min-h-[56px] pt-1 pb-[max(0.375rem,env(safe-area-inset-bottom))] z-30 bg-[var(--tc-surface)]/95 backdrop-blur-md border-t border-[var(--tc-border)] grid grid-cols-3 items-center"
             aria-label="Primary Navigation"
           >
             <button
@@ -4108,32 +4441,6 @@ export default function App() {
                 {t.contactsTab}
               </span>
             </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('profile');
-                setActiveChatId(null);
-              }}
-              className={`h-full min-h-[40px] flex flex-col items-center justify-center gap-0.5 cursor-pointer tc-press ${
-                activeTab === 'profile' ? 'text-[var(--tc-accent-cyan)]' : 'text-[var(--tc-text-muted)]'
-              }`}
-            >
-              <div
-                className={`w-9 h-6 rounded-lg flex items-center justify-center transition-all ${
-                  activeTab === 'profile' ? 'tc-gradient-bg text-white shadow-sm' : ''
-                }`}
-              >
-                <UserCircle2 className="w-[17px] h-[17px]" />
-              </div>
-              <span
-                className={`text-[10px] font-semibold leading-tight ${
-                  activeTab === 'profile' ? 'text-[var(--tc-accent-cyan)] font-bold' : ''
-                }`}
-              >
-                {t.profileTab}
-              </span>
-            </button>
           </nav>
         )}
       </aside>
@@ -4142,14 +4449,14 @@ export default function App() {
       <main
         className={`${
           showMobileChat ? 'flex' : 'hidden md:flex'
-        } flex-1 flex-col h-full min-w-0 bg-[var(--tc-bg)]`}
+        } flex-1 flex-col h-full min-h-0 min-w-0 overflow-hidden bg-[var(--tc-bg)]`}
       >
-        {!activeChat && (
+        {!activeChat && !assistantOpen && (
           <div className="md:hidden shrink-0">
             <WeatherBar lang={lang} t={t} />
           </div>
         )}
-        {activeTab === 'profile' && !activeChat ? (
+        {activeTab === 'profile' && !activeChat && !assistantOpen ? (
           <ProfileView
             user={currentUser}
             lang={lang}
@@ -4166,8 +4473,17 @@ export default function App() {
             onApplyUpdate={handleApplyAppUpdate}
             pwaUpdateAvailable={pwaUpdateAvailable}
             onAccountDeleted={handleAccountDeleted}
+            onOpenStarred={() => setStarredModalOpen(true)}
+            onOpenBroadcasts={() => setBroadcastModalOpen(true)}
+            onOpenDiscover={() => setDiscoverModalOpen(true)}
             onBack={() => setActiveTab('chats')}
             onLogout={handleLogout}
+          />
+        ) : assistantOpen ? (
+          <AssistantChatView
+            userId={currentUser.id}
+            lang={lang}
+            onBack={() => setAssistantOpen(false)}
           />
         ) : activeChat ? (
           <ChatWindow
@@ -5316,27 +5632,25 @@ export default function App() {
         onClose={() => setMenuQrModalOpen(false)}
       />
 
+      <RatesSettingsModal
+        open={ratesModalOpen}
+        lang={lang}
+        onClose={() => setRatesModalOpen(false)}
+      />
+
       {appMenuOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex"
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex justify-end"
           onClick={() => setAppMenuOpen(false)}
         >
           <div
             role="dialog"
             aria-modal="true"
             onClick={(e) => e.stopPropagation()}
-            className="w-[min(84vw,320px)] h-full bg-[var(--tc-surface)] border-r border-[var(--tc-border)] flex flex-col tc-shadow-card tc-screen-enter"
+            className="w-[min(94vw,420px)] h-full bg-[var(--tc-surface)] border-l border-[var(--tc-border)] flex flex-col tc-shadow-card tc-screen-enter"
           >
-            <div className="p-4 border-b border-[var(--tc-border)] flex items-center justify-between gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setAppMenuOpen(false);
-                  setActiveTab('profile');
-                  setActiveChatId(null);
-                }}
-                className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
-              >
+            <div className="p-4 border-b border-[var(--tc-border)] flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
                 <Avatar
                   name={currentUser.displayName}
                   imageUrl={currentUser.avatarUrl}
@@ -5352,7 +5666,7 @@ export default function App() {
                     @{currentUser.username}
                   </div>
                 </div>
-              </button>
+              </div>
               <button
                 type="button"
                 onClick={() => setAppMenuOpen(false)}
@@ -5407,6 +5721,27 @@ export default function App() {
               </button>
 
               <div className="my-2 border-t border-[var(--tc-border)]" />
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAppMenuOpen(false);
+                  setActiveChatId(null);
+                  setActiveTab('chats');
+                  setAssistantOpen(true);
+                }}
+                className="w-full min-h-[44px] px-3.5 rounded-2xl hover:bg-[var(--tc-surface-2)] text-left flex items-center justify-between gap-2.5 cursor-pointer tc-press"
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <Sparkles className="w-4 h-4 text-[var(--tc-accent-cyan)] shrink-0" />
+                  <span className="text-sm font-semibold text-[var(--tc-text)] truncate">
+                    {(ASSISTANT_COPY[lang] || ASSISTANT_COPY.ru).name}
+                  </span>
+                </span>
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-[var(--tc-surface-2)] border border-[var(--tc-border)] text-[var(--tc-accent-cyan)] shrink-0">
+                  AI
+                </span>
+              </button>
 
               <button
                 type="button"
@@ -5475,6 +5810,65 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   setAppMenuOpen(false);
+                  setActiveTab('chats');
+                  setChatFolder((prev) => (prev === 'archive' ? 'all' : 'archive'));
+                }}
+                className={`w-full min-h-[44px] px-3.5 rounded-2xl text-left flex items-center justify-between gap-3 cursor-pointer tc-press ${
+                  activeTab === 'chats' && chatFolder === 'archive'
+                    ? 'bg-[var(--tc-surface-2)]'
+                    : 'hover:bg-[var(--tc-surface-2)]'
+                }`}
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <Archive className="w-4 h-4 text-[var(--tc-accent-cyan)] shrink-0" />
+                  <span className="text-sm font-semibold text-[var(--tc-text)] truncate">
+                    {t.folderArchive}
+                  </span>
+                </span>
+                {folderCounts.archive > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-[var(--tc-surface-2)] border border-[var(--tc-border)] text-[var(--tc-text-2)] text-[10px] font-bold font-mono-tabular shrink-0">
+                    {folderCounts.archive}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAppMenuOpen(false);
+                  setActiveTab('chats');
+                  if (!lockedUnlockedInSession) {
+                    setPendingLockedChatOpen(null);
+                    setLockedFolderPinPrompt(
+                      hasSavedPin(currentUser.id) ? 'unlock' : 'setup',
+                    );
+                    return;
+                  }
+                  setChatFolder((prev) => (prev === 'locked' ? 'all' : 'locked'));
+                }}
+                className={`w-full min-h-[44px] px-3.5 rounded-2xl text-left flex items-center justify-between gap-3 cursor-pointer tc-press ${
+                  activeTab === 'chats' && chatFolder === 'locked'
+                    ? 'bg-[var(--tc-surface-2)]'
+                    : 'hover:bg-[var(--tc-surface-2)]'
+                }`}
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <Lock className="w-4 h-4 text-[var(--tc-accent-cyan)] shrink-0" />
+                  <span className="text-sm font-semibold text-[var(--tc-text)] truncate">
+                    {t.folderLocked}
+                  </span>
+                </span>
+                {folderCounts.locked > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-[var(--tc-surface-2)] border border-[var(--tc-border)] text-[var(--tc-text-2)] text-[10px] font-bold font-mono-tabular shrink-0">
+                    {folderCounts.locked}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAppMenuOpen(false);
                   setDiscoverModalOpen(true);
                 }}
                 className="w-full min-h-[44px] px-3.5 rounded-2xl hover:bg-[var(--tc-surface-2)] text-left flex items-center gap-3 cursor-pointer tc-press"
@@ -5505,16 +5899,59 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   setAppMenuOpen(false);
-                  setActiveTab('profile');
-                  setActiveChatId(null);
+                  setRatesModalOpen(true);
                 }}
                 className="w-full min-h-[44px] px-3.5 rounded-2xl hover:bg-[var(--tc-surface-2)] text-left flex items-center gap-3 cursor-pointer tc-press"
               >
-                <UserCircle2 className="w-4 h-4 text-[var(--tc-accent-cyan)] shrink-0" />
+                <Coins className="w-4 h-4 text-amber-500 shrink-0" />
                 <span className="text-sm font-semibold text-[var(--tc-text)] truncate">
-                  {t.profileTab}
+                  {TICKER_LABELS[lang].menuTitle}
                 </span>
               </button>
+
+              <div className="my-2 border-t border-[var(--tc-border)]" />
+
+              {/* Full Profile & Settings embedded inside three-dots menu */}
+              <ProfileView
+                embedded
+                user={currentUser}
+                lang={lang}
+                onChangeLang={handleChangeLang}
+                theme={theme}
+                onChangeTheme={handleChangeTheme}
+                t={t}
+                hiddenChats={hiddenChats}
+                onUnhideChat={handleUnhideChat}
+                onUserUpdated={handleCurrentUserUpdated}
+                onLockAppNow={() => {
+                  setAppMenuOpen(false);
+                  setPinLocked(true);
+                }}
+                onApplyCloudSettings={handleApplyCloudSettings}
+                onCheckForUpdate={handleCheckForUpdate}
+                onApplyUpdate={handleApplyAppUpdate}
+                pwaUpdateAvailable={pwaUpdateAvailable}
+                onAccountDeleted={() => {
+                  setAppMenuOpen(false);
+                  handleAccountDeleted();
+                }}
+                onOpenStarred={() => {
+                  setAppMenuOpen(false);
+                  setStarredModalOpen(true);
+                }}
+                onOpenBroadcasts={() => {
+                  setAppMenuOpen(false);
+                  setBroadcastModalOpen(true);
+                }}
+                onOpenDiscover={() => {
+                  setAppMenuOpen(false);
+                  setDiscoverModalOpen(true);
+                }}
+                onLogout={() => {
+                  setAppMenuOpen(false);
+                  void handleLogout();
+                }}
+              />
 
               <div className="my-2 border-t border-[var(--tc-border)]" />
 
@@ -5601,19 +6038,302 @@ export default function App() {
                   </div>
                 )}
               </div>
+
+              <div className="my-2 border-t border-[var(--tc-border)]" />
+
+              {/* Google Cloud Sync */}
+              <button
+                type="button"
+                onClick={() => {
+                  setAppMenuOpen(false);
+                  setCloudNotice('');
+                  setCloudError('');
+                  setCloudSyncModalOpen(true);
+                }}
+                className="w-full min-h-[44px] px-3.5 rounded-2xl hover:bg-[var(--tc-surface-2)] text-left flex items-center justify-between gap-2.5 cursor-pointer tc-press"
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <Cloud className="w-4 h-4 text-[var(--tc-accent-cyan)] shrink-0" />
+                  <span className="text-sm font-semibold text-[var(--tc-text)] truncate">
+                    {t.cloudSyncTitle}
+                  </span>
+                </span>
+                {cloudUser?.email && (
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                )}
+              </button>
+
+              {/* Help & Feedback */}
+              <button
+                type="button"
+                onClick={() => {
+                  setAppMenuOpen(false);
+                  setHelpModalOpen(true);
+                }}
+                className="w-full min-h-[44px] px-3.5 rounded-2xl hover:bg-[var(--tc-surface-2)] text-left flex items-center gap-3 cursor-pointer tc-press"
+              >
+                <HelpCircle className="w-4 h-4 text-[var(--tc-accent-cyan)] shrink-0" />
+                <span className="text-sm font-semibold text-[var(--tc-text)] truncate">
+                  {t.helpFeedbackTitle}
+                </span>
+              </button>
+
+              {/* Privacy Policy */}
+              <button
+                type="button"
+                onClick={() => {
+                  setAppMenuOpen(false);
+                  setMenuLegalModalTab('privacy');
+                }}
+                className="w-full min-h-[44px] px-3.5 rounded-2xl hover:bg-[var(--tc-surface-2)] text-left flex items-center gap-3 cursor-pointer tc-press"
+              >
+                <ShieldCheck className="w-4 h-4 text-[var(--tc-accent-cyan)] shrink-0" />
+                <span className="text-sm font-semibold text-[var(--tc-text)] truncate">
+                  {t.privacyPolicyLink}
+                </span>
+              </button>
+
+              {/* Terms of Service */}
+              <button
+                type="button"
+                onClick={() => {
+                  setAppMenuOpen(false);
+                  setMenuLegalModalTab('terms');
+                }}
+                className="w-full min-h-[44px] px-3.5 rounded-2xl hover:bg-[var(--tc-surface-2)] text-left flex items-center gap-3 cursor-pointer tc-press"
+              >
+                <FileText className="w-4 h-4 text-[var(--tc-accent-cyan)] shrink-0" />
+                <span className="text-sm font-semibold text-[var(--tc-text)] truncate">
+                  {t.termsOfServiceLink}
+                </span>
+              </button>
+
+              {/* Delete Account */}
+              <button
+                type="button"
+                onClick={() => {
+                  setAppMenuOpen(false);
+                  setMenuLegalModalTab('delete-account');
+                }}
+                className="w-full min-h-[44px] px-3.5 rounded-2xl hover:bg-red-500/12 text-left flex items-center gap-3 cursor-pointer tc-press"
+              >
+                <Trash2 className="w-4 h-4 text-red-500 shrink-0" />
+                <span className="text-sm font-semibold text-red-600 dark:text-red-300 truncate">
+                  {t.deleteAccountLink}
+                </span>
+              </button>
+
+              <div className="my-2 border-t border-[var(--tc-border)]" />
+
+              {/* Logout */}
+              <button
+                type="button"
+                onClick={() => {
+                  setAppMenuOpen(false);
+                  void handleLogout();
+                }}
+                className="w-full min-h-[46px] px-3.5 rounded-2xl bg-red-500/12 hover:bg-red-500/20 border border-red-500/30 text-red-600 dark:text-red-300 text-sm font-bold flex items-center justify-center gap-2 cursor-pointer tc-press"
+              >
+                <LogOut className="w-4 h-4 shrink-0" />
+                <span>{t.logoutButton}</span>
+              </button>
             </div>
           </div>
         </div>
       )}
-      <InstallAppModal
-        open={installModalOpen}
-        onClose={() => setInstallModalOpen(false)}
+
+      {/* Google Cloud Sync Modal (opened from three-dots menu) */}
+      {cloudSyncModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setCloudSyncModalOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-[24px] bg-[var(--tc-surface-elevated)] border border-[var(--tc-border)] p-5 space-y-4 tc-shadow-card tc-screen-enter"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-2xl bg-[var(--tc-accent-cyan-soft)] text-[var(--tc-accent-cyan)] flex items-center justify-center shrink-0">
+                  <Cloud className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-base font-bold text-[var(--tc-text)] truncate">
+                    {t.cloudSyncTitle}
+                  </h2>
+                  <p className="text-xs text-[var(--tc-text-muted)] mt-0.5 leading-relaxed truncate">
+                    {cloudUser?.email ? cloudUser.email : t.cloudSyncHint}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCloudSyncModalOpen(false)}
+                aria-label={t.closeButton}
+                className="w-9 h-9 rounded-xl flex items-center justify-center text-[var(--tc-text-muted)] hover:bg-[var(--tc-surface-2)] cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {cloudNotice && (
+              <div className="flex items-center gap-2 rounded-xl bg-emerald-500/12 border border-emerald-500/35 px-3 py-2 text-xs font-medium text-emerald-700 dark:text-emerald-200">
+                <Check className="w-4 h-4 shrink-0" />
+                <span>{cloudNotice}</span>
+              </div>
+            )}
+
+            {cloudError && (
+              <div className="rounded-xl bg-red-500/12 border border-red-500/35 px-3 py-2 text-xs font-medium text-red-700 dark:text-red-200">
+                {cloudError}
+              </div>
+            )}
+
+            {!cloudUser ? (
+              <button
+                type="button"
+                disabled={cloudBusy}
+                onClick={async () => {
+                  setCloudBusy(true);
+                  setCloudNotice('');
+                  setCloudError('');
+                  try {
+                    const fbUser = await signInWithGoogleCloud();
+                    await saveUserCloudSettings(fbUser.uid, {
+                      tajchatUserId: currentUser.id,
+                      preferredLang: lang,
+                      themeMode: theme,
+                      appIconVariant:
+                        currentUser.appearanceSettings?.appIconVariant || getSavedAppIconVariant(),
+                      wallpaper: currentUser.appearanceSettings?.wallpaper || 'aurora',
+                      fontSize: currentUser.appearanceSettings?.fontSize || 'medium',
+                      showContactPhotoWatermark:
+                        currentUser.appearanceSettings?.showContactPhotoWatermark ?? false,
+                      mutedChatIds: currentUser.mutedChatIds || [],
+                    });
+                    setCloudNotice(t.cloudSyncSavedNotice);
+                  } catch {
+                    setCloudError(t.cloudSyncErrorNotice);
+                  } finally {
+                    setCloudBusy(false);
+                  }
+                }}
+                className="w-full min-h-[44px] px-4 rounded-2xl tc-gradient-bg tc-shadow-glow text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer tc-press disabled:opacity-60"
+              >
+                <Cloud className="w-4 h-4" />
+                <span>{cloudBusy ? '...' : t.cloudSyncConnectButton}</span>
+              </button>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={cloudBusy}
+                  onClick={async () => {
+                    setCloudBusy(true);
+                    setCloudNotice('');
+                    setCloudError('');
+                    try {
+                      await saveUserCloudSettings(cloudUser.uid, {
+                        tajchatUserId: currentUser.id,
+                        preferredLang: lang,
+                        themeMode: theme,
+                        appIconVariant:
+                          currentUser.appearanceSettings?.appIconVariant || getSavedAppIconVariant(),
+                        wallpaper: currentUser.appearanceSettings?.wallpaper || 'aurora',
+                        fontSize: currentUser.appearanceSettings?.fontSize || 'medium',
+                        showContactPhotoWatermark:
+                          currentUser.appearanceSettings?.showContactPhotoWatermark ?? false,
+                        mutedChatIds: currentUser.mutedChatIds || [],
+                      });
+                      setCloudNotice(t.cloudSyncSavedNotice);
+                    } catch {
+                      setCloudError(t.cloudSyncErrorNotice);
+                    } finally {
+                      setCloudBusy(false);
+                    }
+                  }}
+                  className="flex-1 min-w-[120px] min-h-[44px] px-3.5 rounded-2xl tc-gradient-bg tc-shadow-glow text-white text-xs font-bold cursor-pointer tc-press disabled:opacity-60"
+                >
+                  {cloudBusy ? '...' : t.cloudSyncNowButton}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={cloudBusy}
+                  onClick={async () => {
+                    setCloudBusy(true);
+                    setCloudNotice('');
+                    setCloudError('');
+                    try {
+                      const loaded = await loadUserCloudSettings(cloudUser.uid);
+                      if (!loaded) {
+                        setCloudNotice(t.cloudSyncEmptyNotice);
+                      } else {
+                        await handleApplyCloudSettings(loaded);
+                        setCloudNotice(t.cloudSyncRestoredNotice);
+                      }
+                    } catch {
+                      setCloudError(t.cloudSyncErrorNotice);
+                    } finally {
+                      setCloudBusy(false);
+                    }
+                  }}
+                  className="flex-1 min-w-[120px] min-h-[44px] px-3.5 rounded-2xl bg-[var(--tc-surface-2)] border border-[var(--tc-border)] hover:border-[var(--tc-accent-cyan)] text-xs font-semibold text-[var(--tc-text)] cursor-pointer tc-press disabled:opacity-60"
+                >
+                  {t.cloudSyncRestoreButton}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={cloudBusy}
+                  onClick={async () => {
+                    setCloudBusy(true);
+                    setCloudNotice('');
+                    setCloudError('');
+                    try {
+                      await signOutGoogleCloud();
+                    } finally {
+                      setCloudBusy(false);
+                    }
+                  }}
+                  className="min-h-[44px] px-3.5 rounded-2xl bg-red-500/12 border border-red-500/30 text-xs font-semibold text-red-600 dark:text-red-300 hover:bg-red-500/20 cursor-pointer tc-press disabled:opacity-60"
+                >
+                  {t.cloudSyncDisconnectButton}
+                </button>
+              </div>
+            )}
+
+            <p className="text-[11px] text-[var(--tc-text-muted)] leading-relaxed pt-2 border-t border-[var(--tc-border)]">
+              {t.dbReadyNote}
+            </p>
+          </div>
+        </div>
+      )}
+
+      <HelpFeedbackModal
+        open={helpModalOpen}
+        lang={lang}
         t={t}
-        isIOS={isIOS}
-        isAndroid={isAndroid}
-        canInstallNative={canInstallNative}
-        onPromptInstall={promptInstall}
+        onClose={() => setHelpModalOpen(false)}
       />
+
+      {menuLegalModalTab && (
+        <LegalDocsView
+          mode="modal"
+          initialTab={menuLegalModalTab}
+          lang={lang}
+          onChangeLang={handleChangeLang}
+          t={t}
+          currentUser={currentUser}
+          onAccountDeleted={() => {
+            setMenuLegalModalTab(null);
+            handleAccountDeleted();
+          }}
+          onClose={() => setMenuLegalModalTab(null)}
+        />
+      )}
       <BirthdaysModal
         open={birthdaysModalOpen}
         onClose={() => {
@@ -5674,6 +6394,216 @@ export default function App() {
               <span>{t.birthdaysAppCongratsThanks}</span>
             </button>
           </div>
+        </div>
+      )}
+
+      <InstallAppModal
+        open={installModalOpen}
+        onClose={() => setInstallModalOpen(false)}
+        t={t}
+        isIOS={isIOS}
+        isAndroid={isAndroid}
+        canInstallNative={canInstallNative}
+        onPromptInstall={promptInstall}
+      />
+
+      {/* Press-and-Hold Contact / Chat Action Sheet */}
+      {longPressMenu && (() => {
+        const isChat = longPressMenu.kind === 'chat';
+        const chatItem = isChat ? longPressMenu.chat : null;
+        const contactItem = !isChat
+          ? longPressMenu.contact
+          : chatItem && chatItem.type === 'direct'
+            ? chatItem.participants.find((p) => p.id !== currentUser.id)
+            : undefined;
+        const existingDirectChat = contactItem
+          ? chats.find((c) => c.type === 'direct' && c.participants.some((p) => p.id === contactItem.id))
+          : undefined;
+        const targetChat = chatItem || existingDirectChat;
+        const isPinnedNow = targetChat ? pinnedChatIdSet.has(targetChat.id) : false;
+        const title = chatItem
+          ? getChatDisplayTitle(chatItem, currentUser.id, t)
+          : contactItem?.displayName || '';
+        const subtitle = chatItem
+          ? formatMessagePreview(chatItem.lastMessage, t)
+          : contactItem?.username
+            ? `@${contactItem.username}`
+            : '';
+
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+            onClick={() => setLongPressMenu(null)}
+          >
+            <div
+              className="w-full max-w-sm rounded-3xl bg-[var(--tc-surface)] border border-[var(--tc-border)] shadow-2xl overflow-hidden tc-screen-enter"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-4 py-3 border-b border-[var(--tc-border)] flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <Avatar
+                    name={title}
+                    imageUrl={contactItem?.avatarUrl}
+                    color={contactItem?.avatarColor || chatItem?.avatarColor || '#0D9488'}
+                    size="md"
+                    isOnline={Boolean(contactItem?.isOnline)}
+                    isSaved={chatItem?.type === 'saved'}
+                    isGroup={chatItem?.type === 'group' || chatItem?.type === 'channel'}
+                  />
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-[var(--tc-text)] truncate">{title}</div>
+                    {subtitle && (
+                      <div className="text-[11.5px] text-[var(--tc-text-muted)] truncate">
+                        {subtitle}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setLongPressMenu(null)}
+                  aria-label={t.closeButton}
+                  className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--tc-text-muted)] hover:bg-[var(--tc-surface-2)] cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-2 space-y-1">
+                {/* 1. Pin / Unpin (places #1 directly after Помощник) */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLongPressMenu(null);
+                    if (chatItem) {
+                      if (hiddenChatIdSet.has(chatItem.id)) {
+                        void handleUnhideChat(chatItem.id).then(() => handleTogglePinChat(chatItem.id));
+                      } else {
+                        void handleTogglePinChat(chatItem.id);
+                      }
+                      setActiveTab('chats');
+                      setChatFolder('all');
+                    } else if (contactItem) {
+                      void handlePinContactToTop(contactItem);
+                    }
+                  }}
+                  className="w-full min-h-[46px] px-3.5 rounded-2xl hover:bg-[var(--tc-surface-2)] text-left flex items-center gap-3 cursor-pointer tc-press"
+                >
+                  {isPinnedNow ? (
+                    <PinOff className="w-4 h-4 text-[var(--tc-accent-cyan)] shrink-0" />
+                  ) : (
+                    <Pin className="w-4 h-4 text-[var(--tc-accent-cyan)] shrink-0" />
+                  )}
+                  <span className="text-sm font-semibold text-[var(--tc-text)]">
+                    {isPinnedNow ? t.chatActionUnpinContact : t.chatActionPinContact}
+                  </span>
+                </button>
+
+                {/* 2. Reply */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLongPressMenu(null);
+                    setAssistantOpen(false);
+                    if (chatItem) {
+                      setActiveChatId(chatItem.id);
+                      setActiveTab('chats');
+                    } else if (contactItem) {
+                      void handleStartContactChat(contactItem);
+                    }
+                  }}
+                  className="w-full min-h-[46px] px-3.5 rounded-2xl hover:bg-[var(--tc-surface-2)] text-left flex items-center gap-3 cursor-pointer tc-press"
+                >
+                  <Reply className="w-4 h-4 text-sky-500 shrink-0" />
+                  <span className="text-sm font-semibold text-[var(--tc-text)]">
+                    {t.chatActionReply}
+                  </span>
+                </button>
+
+                {/* 3. Forward / Share */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLongPressMenu(null);
+                    const origin = getPublicShareOrigin();
+                    if (contactItem?.username) {
+                      const shareUrl = `${origin}/?u=${encodeURIComponent(contactItem.username)}`;
+                      const text = chatItem?.lastMessage?.text
+                        ? `${title}: ${chatItem.lastMessage.text}`
+                        : `${title} (@${contactItem.username})`;
+                      void handleShareForwardPayload(title, text, shareUrl);
+                    } else {
+                      const text = chatItem?.lastMessage?.text
+                        ? `${title}: ${chatItem.lastMessage.text}`
+                        : title;
+                      void handleShareForwardPayload(title, text, origin);
+                    }
+                  }}
+                  className="w-full min-h-[46px] px-3.5 rounded-2xl hover:bg-[var(--tc-surface-2)] text-left flex items-center gap-3 cursor-pointer tc-press"
+                >
+                  <Forward className="w-4 h-4 text-emerald-500 shrink-0" />
+                  <span className="text-sm font-semibold text-[var(--tc-text)]">
+                    {t.chatActionForward}
+                  </span>
+                </button>
+
+                {/* 4. Hide Contact */}
+                {(!chatItem || chatItem.type !== 'saved') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLongPressMenu(null);
+                      if (chatItem) {
+                        void handleHideChat(chatItem.id);
+                      } else if (existingDirectChat) {
+                        void handleHideChat(existingDirectChat.id);
+                      } else if (contactItem && (currentUser.contactIds || []).includes(contactItem.id)) {
+                        void handleToggleSavedContact(contactItem.id, contactItem);
+                      }
+                    }}
+                    className="w-full min-h-[46px] px-3.5 rounded-2xl hover:bg-[var(--tc-surface-2)] text-left flex items-center gap-3 cursor-pointer tc-press"
+                  >
+                    <EyeOff className="w-4 h-4 text-amber-500 shrink-0" />
+                    <span className="text-sm font-semibold text-[var(--tc-text)]">
+                      {t.chatActionHide}
+                    </span>
+                  </button>
+                )}
+
+                {/* 5. Delete */}
+                {(!chatItem || chatItem.type !== 'saved') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLongPressMenu(null);
+                      if (chatItem) {
+                        void handleHideChat(chatItem.id);
+                      } else if (contactItem) {
+                        if ((currentUser.contactIds || []).includes(contactItem.id)) {
+                          void handleToggleSavedContact(contactItem.id, contactItem);
+                        } else if (existingDirectChat) {
+                          void handleHideChat(existingDirectChat.id);
+                        }
+                      }
+                    }}
+                    className="w-full min-h-[46px] px-3.5 rounded-2xl hover:bg-rose-500/12 text-left flex items-center gap-3 cursor-pointer tc-press"
+                  >
+                    <Trash2 className="w-4 h-4 text-rose-500 shrink-0" />
+                    <span className="text-sm font-semibold text-rose-600 dark:text-rose-400">
+                      {t.chatActionDelete}
+                    </span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Brief floating toast confirmation */}
+      {actionToast && (
+        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-full bg-[var(--tc-surface)] border border-[var(--tc-border-strong)] shadow-xl text-xs font-bold text-[var(--tc-text)] pointer-events-none tc-screen-enter">
+          {actionToast}
         </div>
       )}
     </div>
