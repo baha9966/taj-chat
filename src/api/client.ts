@@ -23,6 +23,7 @@ import type {
   SelfUser,
   StarredMessageItem,
   StickerShape,
+  MarketRatesData,
   StoryItem,
   TranslationLanguage,
   UserPublic,
@@ -225,7 +226,8 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       res.status === 401 &&
       token &&
       !path.startsWith('/api/auth/login') &&
-      !path.startsWith('/api/auth/register')
+      !path.startsWith('/api/auth/register') &&
+      !path.startsWith('/api/auth/phone/')
     ) {
       setAuthToken(null);
       if (typeof window !== 'undefined') {
@@ -241,13 +243,14 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 }
 
 export async function registerUser(payload: {
-  username: string;
+  username?: string;
   displayName: string;
   phone: string;
   secondaryPhone?: string;
   password: string;
   bio?: string;
   birthday?: string;
+  acceptedOffer?: boolean;
 }): Promise<{ token: string; user: SelfUser }> {
   const res = await request<{ token: string; user: SelfUser }>('/api/auth/register', {
     method: 'POST',
@@ -266,6 +269,53 @@ export async function loginUser(payload: {
     method: 'POST',
     body: JSON.stringify(payload),
   });
+  setAuthToken(res.token);
+  setCachedUser(res.user);
+  return res;
+}
+
+export async function requestPhoneLoginCode(
+  phone: string,
+): Promise<{ ok: true; cooldownSec: number; devPreviewCode?: string }> {
+  return request('/api/auth/phone/request-code', {
+    method: 'POST',
+    body: JSON.stringify({ phone }),
+  });
+}
+
+export async function verifyPhoneLoginCode(
+  phone: string,
+  code: string,
+): Promise<
+  | { needsProfile: true; signupTicket: string }
+  | { needsProfile?: false; token: string; user: SelfUser; isNewUser?: boolean }
+> {
+  const res = await request<
+    | { needsProfile: true; signupTicket: string }
+    | { needsProfile?: false; token: string; user: SelfUser; isNewUser?: boolean }
+  >('/api/auth/phone/verify-code', {
+    method: 'POST',
+    body: JSON.stringify({ phone, code }),
+  });
+  if ('token' in res && res.token && res.user) {
+    setAuthToken(res.token);
+    setCachedUser(res.user);
+  }
+  return res;
+}
+
+export async function completePhoneSignup(payload: {
+  signupTicket: string;
+  displayName: string;
+  acceptedOffer?: boolean;
+}): Promise<{ token: string; user: SelfUser; isNewUser?: boolean }> {
+  const res = await request<{ token: string; user: SelfUser; isNewUser?: boolean }>(
+    '/api/auth/phone/complete-signup',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  );
   setAuthToken(res.token);
   setCachedUser(res.user);
   return res;
@@ -1314,4 +1364,22 @@ export async function searchWeatherCities(
   return request(`/api/weather/search?${qs.toString()}`);
 }
 
+export async function fetchMarketRates(): Promise<{ rates: MarketRatesData }> {
+  return request('/api/rates');
+}
 
+export interface AssistantHistoryEntry {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+export async function sendAssistantMessage(payload: {
+  message: string;
+  history?: AssistantHistoryEntry[];
+  lang?: Language;
+}): Promise<{ reply: string }> {
+  return request('/api/assistant/chat', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
