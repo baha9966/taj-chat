@@ -16,10 +16,25 @@ import {
   Wind,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { fetchWeatherForecast, searchWeatherCities } from '../api/client';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { fetchMarketRates, fetchWeatherForecast, searchWeatherCities } from '../api/client';
 import type { TranslationDict } from '../i18n/translations';
-import type { Language, WeatherCityResult, WeatherForecastData } from '../types';
+import type {
+  Language,
+  MarketRatesData,
+  TickerItemId,
+  TickerSettings,
+  WeatherCityResult,
+  WeatherForecastData,
+} from '../types';
+import {
+  SHORT_TICKER_LABEL,
+  TICKER_LABELS,
+  TICKER_SETTINGS_EVENT,
+  formatTickerItemValue,
+  loadTickerSettings,
+} from '../utils/tickerSettings';
+import { TickerItemIcon } from './RatesSettingsModal';
 
 interface SavedWeatherLocation {
   lat: number;
@@ -189,14 +204,19 @@ interface WeatherBarProps {
   lang: Language;
   t: TranslationDict;
   compactPill?: boolean;
+  onOpenRatesSettings?: () => void;
 }
 
-export function WeatherBar({ lang, t, compactPill = false }: WeatherBarProps) {
+export function WeatherBar({ lang, t, compactPill = false, onOpenRatesSettings }: WeatherBarProps) {
   const [weather, setWeather] = useState<WeatherForecastData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [savedLoc, setSavedLoc] = useState<SavedWeatherLocation | null>(loadSavedLocation);
+
+  const [tickerSettings, setTickerSettings] = useState<TickerSettings>(loadTickerSettings);
+  const [rates, setRates] = useState<MarketRatesData | null>(null);
+  const [rateIndex, setRateIndex] = useState(0);
 
   const [cityQuery, setCityQuery] = useState('');
   const [searchResults, setSearchResults] = useState<WeatherCityResult[]>([]);
@@ -212,9 +232,69 @@ export function WeatherBar({ lang, t, compactPill = false }: WeatherBarProps) {
         setSavedLoc(detail);
       }
     };
+    const onTickerSync = (e: Event) => {
+      const detail = (e as CustomEvent<TickerSettings>).detail;
+      if (detail?.enabledItems) {
+        setTickerSettings(detail);
+        setRateIndex(0);
+      }
+    };
     window.addEventListener(WEATHER_LOC_EVENT, onLocSync);
-    return () => window.removeEventListener(WEATHER_LOC_EVENT, onLocSync);
+    window.addEventListener(TICKER_SETTINGS_EVENT, onTickerSync);
+    return () => {
+      window.removeEventListener(WEATHER_LOC_EVENT, onLocSync);
+      window.removeEventListener(TICKER_SETTINGS_EVENT, onTickerSync);
+    };
   }, []);
+
+  const enabledRates = useMemo(
+    () =>
+      tickerSettings.enabledItems.filter(
+        (id): id is Exclude<TickerItemId, 'weather'> => id !== 'weather',
+      ),
+    [tickerSettings.enabledItems],
+  );
+  const showWeatherSlot = tickerSettings.enabledItems.includes('weather');
+
+  useEffect(() => {
+    if (compactPill || enabledRates.length === 0) return;
+    let active = true;
+    const pull = async () => {
+      try {
+        const res = await fetchMarketRates();
+        if (active) setRates(res.rates);
+      } catch {
+        // keep last cached rates
+      }
+    };
+    void pull();
+    const timer = window.setInterval(() => void pull(), 5 * 60 * 1000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [compactPill, enabledRates.length > 0]);
+
+  useEffect(() => {
+    if (compactPill || enabledRates.length <= 1) return;
+    const intervalMs = Math.max(2, tickerSettings.rotationIntervalSec || 5) * 1000;
+    const timer = window.setInterval(() => {
+      setRateIndex((prev) => (prev + 1) % enabledRates.length);
+    }, intervalMs);
+    return () => window.clearInterval(timer);
+  }, [compactPill, enabledRates.length, tickerSettings.rotationIntervalSec]);
+
+  const activeRateId =
+    enabledRates.length > 0 ? enabledRates[rateIndex % enabledRates.length] : null;
+  const activeRateValue = activeRateId
+    ? formatTickerItemValue(
+        activeRateId,
+        rates,
+        tickerSettings.baseCurrency,
+        tickerSettings.goldUnit,
+        lang,
+      )
+    : null;
 
   const loadWeather = useCallback(
     async (loc?: SavedWeatherLocation | null) => {
@@ -346,53 +426,100 @@ export function WeatherBar({ lang, t, compactPill = false }: WeatherBarProps) {
           )}
         </button>
       ) : (
-        <button
-          type="button"
-          onClick={() => setModalOpen(true)}
-          className="w-full h-7 shrink-0 px-2.5 border-b border-[var(--tc-border)] bg-[var(--tc-input)]/80 hover:bg-[var(--tc-surface-2)] flex items-center justify-between gap-2 text-left transition-colors cursor-pointer"
-          aria-label={t.weatherForecastTitle}
-        >
-          {weather ? (
-            <>
-              <div className="flex items-center gap-1.5 min-w-0">
-                <WeatherConditionIcon code={weather.weatherCode} className="w-3.5 h-3.5 shrink-0" />
-                <span className="text-[11px] font-bold font-mono-tabular text-[var(--tc-text)] shrink-0">
-                  {tempDisplay}
-                </span>
-                {todayForecast && (
-                  <span className="text-[10px] font-mono-tabular text-[var(--tc-text-subtle)] shrink-0">
-                    ({todayForecast.tempMin}°/{todayForecast.tempMax}°)
-                  </span>
-                )}
-                <span className="text-[10px] text-[var(--tc-text-subtle)] shrink-0">·</span>
-                <span className="text-[11px] font-medium text-[var(--tc-text)] truncate inline-flex items-center gap-0.5">
-                  <MapPin className="w-2.5 h-2.5 text-[var(--tc-accent-cyan)] shrink-0" />
-                  <span className="truncate">{weather.city}</span>
-                  <ChevronDown className="w-3 h-3 text-[var(--tc-accent-cyan)] shrink-0" />
-                </span>
-              </div>
-              <span className="text-[10px] font-semibold text-[var(--tc-accent-cyan)] shrink-0">
-                {t.weatherUpdatedNow}
-              </span>
-            </>
-          ) : loading ? (
-            <div className="flex items-center gap-1.5 text-[10.5px] text-[var(--tc-text-muted)] w-full">
-              <CloudSun className="w-3.5 h-3.5 text-[var(--tc-accent-cyan)] shrink-0" />
-              <span className="truncate">{t.weatherLoading}</span>
-            </div>
-          ) : (
-            <div className="flex items-center justify-between gap-2 w-full text-[10.5px]">
-              <span className="text-[var(--tc-text-muted)] truncate flex items-center gap-1">
-                <MapPin className="w-3 h-3 text-[var(--tc-accent-cyan)] shrink-0" />
-                <span>{error ? t.weatherError : t.weatherOnlineLabel}</span>
-              </span>
-              <span className="text-[var(--tc-accent-cyan)] font-semibold shrink-0 flex items-center gap-0.5">
-                <span>{t.weatherPickCityLabel}</span>
-                <ChevronDown className="w-3 h-3" />
-              </span>
-            </div>
+        <div className="w-full h-7 shrink-0 px-2 border-b border-[var(--tc-border)] bg-[var(--tc-input)]/80 flex items-center justify-between gap-2">
+          {/* Weather Slot */}
+          {showWeatherSlot && (
+            <button
+              type="button"
+              onClick={() => setModalOpen(true)}
+              className={`flex items-center gap-1 min-w-0 ${
+                activeRateId ? 'flex-1 max-w-[54%]' : 'w-full justify-between'
+              } h-full text-left hover:opacity-85 transition-opacity cursor-pointer`}
+              aria-label={t.weatherForecastTitle}
+            >
+              {weather ? (
+                <>
+                  <div className="flex items-center gap-1 min-w-0">
+                    <WeatherConditionIcon code={weather.weatherCode} className="w-3.5 h-3.5 shrink-0" />
+                    <span className="text-[11px] font-bold font-mono-tabular text-[var(--tc-text)] shrink-0">
+                      {tempDisplay}
+                    </span>
+                    {!activeRateId && todayForecast && (
+                      <span className="text-[10px] font-mono-tabular text-[var(--tc-text-subtle)] shrink-0">
+                        ({todayForecast.tempMin}°/{todayForecast.tempMax}°)
+                      </span>
+                    )}
+                    <span className="text-[10px] text-[var(--tc-text-subtle)] shrink-0">·</span>
+                    <span className="text-[10.5px] font-medium text-[var(--tc-text)] truncate inline-flex items-center gap-0.5">
+                      <span className="truncate">{weather.city}</span>
+                      <ChevronDown className="w-2.5 h-2.5 text-[var(--tc-accent-cyan)] shrink-0" />
+                    </span>
+                  </div>
+                  {!activeRateId && (
+                    <span className="text-[10px] font-semibold text-[var(--tc-accent-cyan)] shrink-0">
+                      {t.weatherUpdatedNow}
+                    </span>
+                  )}
+                </>
+              ) : loading ? (
+                <div className="flex items-center gap-1 text-[10.5px] text-[var(--tc-text-muted)] truncate">
+                  <CloudSun className="w-3.5 h-3.5 text-[var(--tc-accent-cyan)] shrink-0" />
+                  <span className="truncate">{t.weatherLoading}</span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1 text-[10.5px] text-[var(--tc-text-muted)] truncate">
+                  <MapPin className="w-3 h-3 text-[var(--tc-accent-cyan)] shrink-0" />
+                  <span className="truncate">{error ? t.weatherError : t.weatherPickCityLabel}</span>
+                </div>
+              )}
+            </button>
           )}
-        </button>
+
+          {/* Divider when both slots visible */}
+          {showWeatherSlot && activeRateId && (
+            <span className="w-px h-3.5 bg-[var(--tc-border-strong)] shrink-0" />
+          )}
+
+          {/* Rotating FX / Gold / Crypto Slot */}
+          {activeRateId && (
+            <button
+              type="button"
+              onClick={() => onOpenRatesSettings?.()}
+              className={`h-full flex items-center gap-1.5 min-w-0 hover:opacity-85 transition-opacity cursor-pointer ${
+                showWeatherSlot ? 'justify-end shrink-0 max-w-[48%]' : 'w-full justify-between'
+              }`}
+              aria-label={TICKER_LABELS[lang].menuTitle}
+              title={TICKER_LABELS[lang].menuTitle}
+            >
+              <span
+                key={activeRateId}
+                className="flex items-center gap-1 min-w-0 tc-screen-enter"
+              >
+                <TickerItemIcon id={activeRateId} className="w-3.5 h-3.5 shrink-0" />
+                <span className="text-[10px] font-bold text-[var(--tc-text-muted)] shrink-0">
+                  {SHORT_TICKER_LABEL[activeRateId]}
+                </span>
+                <span className="text-[11px] font-bold font-mono-tabular text-[var(--tc-text)] truncate">
+                  {activeRateValue ?? '...'}
+                </span>
+              </span>
+              {enabledRates.length > 1 && !showWeatherSlot && (
+                <span className="flex items-center gap-1 shrink-0">
+                  {enabledRates.map((item, idx) => (
+                    <span
+                      key={item}
+                      className={`w-1.5 h-1.5 rounded-full transition-colors ${
+                        idx === rateIndex % enabledRates.length
+                          ? 'bg-[var(--tc-accent-cyan)]'
+                          : 'bg-[var(--tc-border-strong)]'
+                      }`}
+                    />
+                  ))}
+                </span>
+              )}
+            </button>
+          )}
+        </div>
       )}
 
       {modalOpen && (

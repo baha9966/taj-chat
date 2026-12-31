@@ -8,20 +8,19 @@ import {
   Camera,
   Check,
   CheckCircle2,
-  Cloud,
+  ChevronDown,
+  ChevronRight,
+  Compass,
   Copy,
-  Database,
-  Download,
   Eye,
   EyeOff,
-  FileText,
   Fingerprint,
   Globe,
-  HelpCircle,
   KeyRound,
   Link2,
   Lock,
   LogOut,
+  Megaphone,
   MessageSquareCode,
   Monitor,
   Moon,
@@ -36,8 +35,10 @@ import {
   ShoppingBag,
   Smartphone,
   Sparkles,
+  Star,
   Sun,
   Trash2,
+  UserCircle2,
   Volume2,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
@@ -57,9 +58,7 @@ import {
   uploadRawMediaFile,
   verifyBindPhoneCode,
 } from '../api/client';
-import { usePWAInstall } from '../hooks/usePWAInstall';
 import type { TranslationDict } from '../i18n/translations';
-import { InstallAppModal } from './InstallAppModal';
 import type {
   AppIconVariant,
   AppearanceSettings,
@@ -100,8 +99,6 @@ import {
   type SoundToneId,
 } from '../utils/soundEngine';
 import { Avatar } from './Avatar';
-import { HelpFeedbackModal } from './HelpFeedbackModal';
-import { LegalDocsView, type LegalDocTab } from './LegalDocsView';
 import { clearSavedPin, hasSavedPin, PinLockModal } from './PinLockModal';
 import { QrInviteModal } from './QrInviteModal';
 import {
@@ -110,15 +107,7 @@ import {
   isPlatformBiometricSupported,
   registerPlatformPasskey,
 } from '../utils/webauthn';
-import {
-  loadUserCloudSettings,
-  saveUserCloudSettings,
-  signInWithGoogleCloud,
-  signOutGoogleCloud,
-  subscribeCloudAuth,
-  type UserCloudSettings,
-} from '../lib/firebase';
-import type { User as FirebaseAuthUser } from 'firebase/auth';
+import type { UserCloudSettings } from '../lib/firebase';
 
 interface ProfileViewProps {
   user: SelfUser;
@@ -136,7 +125,11 @@ interface ProfileViewProps {
   onApplyUpdate?: () => Promise<void>;
   pwaUpdateAvailable?: boolean;
   onAccountDeleted?: () => void;
+  onOpenStarred?: () => void;
+  onOpenBroadcasts?: () => void;
+  onOpenDiscover?: () => void;
   onBack?: () => void;
+  embedded?: boolean;
   onLogout: () => void;
 }
 
@@ -163,6 +156,57 @@ function getHiddenChatPreview(chat: ChatSummary, t: TranslationDict): string {
   return msg.text || t.noMessagesYet;
 }
 
+function SettingsSection({
+  id,
+  openId,
+  onToggle,
+  icon,
+  iconBgClass,
+  title,
+  badge,
+  embedded,
+  children,
+}: {
+  id: string;
+  openId: string | null;
+  onToggle: (id: string) => void;
+  icon: React.ReactNode;
+  iconBgClass: string;
+  title: string;
+  badge?: React.ReactNode;
+  embedded: boolean;
+  children: React.ReactNode;
+}) {
+  if (!embedded) return <>{children}</>;
+  const isOpen = openId === id;
+  return (
+    <div className="space-y-2">
+      <button
+        type="button"
+        onClick={() => onToggle(id)}
+        aria-expanded={isOpen}
+        className="w-full min-h-[48px] px-4 rounded-2xl bg-[var(--tc-surface)] border border-[var(--tc-border)] hover:border-[var(--tc-accent-cyan)] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer tc-press tc-shadow-card"
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <div className={`w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 ${iconBgClass}`}>
+            {icon}
+          </div>
+          <span className="text-sm font-semibold text-[var(--tc-text)] truncate">{title}</span>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {badge}
+          <ChevronDown
+            className={`w-4 h-4 text-[var(--tc-text-subtle)] shrink-0 transition-transform ${
+              isOpen ? 'rotate-180' : ''
+            }`}
+          />
+        </div>
+      </button>
+      {isOpen && children}
+    </div>
+  );
+}
+
 export function ProfileView({
   user,
   lang,
@@ -174,13 +218,11 @@ export function ProfileView({
   onUnhideChat,
   onUserUpdated,
   onLockAppNow,
-  onApplyCloudSettings,
-  onCheckForUpdate,
-  onApplyUpdate,
-  pwaUpdateAvailable = false,
-  onAccountDeleted,
+  onOpenStarred,
+  onOpenBroadcasts,
+  onOpenDiscover,
   onBack,
-  onLogout,
+  embedded = false,
 }: ProfileViewProps) {
   const [displayName, setDisplayName] = useState(user.displayName);
   const [allowFindByPhone, setAllowFindByPhone] = useState(user.allowFindByPhone !== false);
@@ -190,6 +232,9 @@ export function ProfileView({
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [openSection, setOpenSection] = useState<string | null>(null);
+  const toggleSection = (id: string) =>
+    setOpenSection((prev) => (prev === id ? null : id));
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // SMS Phone Binding State
@@ -240,10 +285,6 @@ export function ProfileView({
   const [pushSubscribed, setPushSubscribed] = useState(false);
   const [pushLoading, setPushLoading] = useState(false);
   const [unhidingChatId, setUnhidingChatId] = useState<string | null>(null);
-  const [cloudUser, setCloudUser] = useState<FirebaseAuthUser | null>(null);
-  const [cloudBusy, setCloudBusy] = useState(false);
-  const [cloudNotice, setCloudNotice] = useState('');
-  const [cloudError, setCloudError] = useState('');
 
   // Account Password & Session Revocation State
   const [changePwdOpen, setChangePwdOpen] = useState(false);
@@ -294,24 +335,11 @@ export function ProfileView({
   const [blockedLoading, setBlockedLoading] = useState(false);
   const [unblockingUserId, setUnblockingUserId] = useState<string | null>(null);
 
-  const [helpModalOpen, setHelpModalOpen] = useState(false);
   const [myQrOpen, setMyQrOpen] = useState(false);
   const [personalLinkCopied, setPersonalLinkCopied] = useState(false);
   const [appLinkCopied, setAppLinkCopied] = useState(false);
   const [soundPrefs, setSoundPrefs] = useState<LocalSoundPreferences>(getSoundPrefs);
   const [testNotifNotice, setTestNotifNotice] = useState(false);
-  const [updateCheckStatus, setUpdateCheckStatus] = useState<'idle' | 'checking' | 'up-to-date'>('idle');
-  const [installModalOpen, setInstallModalOpen] = useState(false);
-
-  const { isStandalone, isIOS, isAndroid, canInstallNative, showIosGuide, promptInstall } =
-    usePWAInstall();
-
-  useEffect(() => {
-    const unsub = subscribeCloudAuth((fbUser) => {
-      setCloudUser(fbUser);
-    });
-    return () => unsub();
-  }, []);
 
   useEffect(() => {
     setPinEnabled(hasSavedPin(user.id));
@@ -447,8 +475,6 @@ export function ProfileView({
       setAppearanceSettings(user.appearanceSettings);
     }
   }, [user.appearanceSettings]);
-
-  const [legalModalTab, setLegalModalTab] = useState<LegalDocTab | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -780,39 +806,56 @@ export function ProfileView({
     !user.phone || !user.phoneVerified || (Boolean(normalizedInput) && normalizedInput !== user.phone);
 
   return (
-    <div className="h-full overflow-y-auto px-4 py-6 sm:px-8 tc-screen-enter">
-      <div className="max-w-xl mx-auto space-y-5 pb-24 md:pb-6">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            {onBack && (
+    <div
+      className={
+        embedded
+          ? 'px-0 py-1'
+          : 'h-full overflow-y-auto px-4 py-6 sm:px-8 tc-screen-enter'
+      }
+    >
+      <div className={embedded ? 'space-y-4' : 'max-w-xl mx-auto space-y-5 pb-24 md:pb-6'}>
+        {!embedded && (
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              {onBack && (
+                <button
+                  type="button"
+                  onClick={onBack}
+                  aria-label={t.backButton}
+                  title={t.backButton}
+                  className="w-9 h-9 rounded-xl bg-[var(--tc-surface-2)] border border-[var(--tc-border)] hover:border-[var(--tc-border-strong)] flex items-center justify-center text-[var(--tc-text)] cursor-pointer tc-press shrink-0"
+                >
+                  <ArrowLeft className="w-[18px] h-[18px]" />
+                </button>
+              )}
+              <h1 className="text-xl font-extrabold text-[var(--tc-text)] truncate">{t.profileTitle}</h1>
+            </div>
+            <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={onBack}
-                aria-label={t.backButton}
-                title={t.backButton}
-                className="w-9 h-9 rounded-xl bg-[var(--tc-surface-2)] border border-[var(--tc-border)] hover:border-[var(--tc-border-strong)] flex items-center justify-center text-[var(--tc-text)] cursor-pointer tc-press shrink-0"
+                onClick={() => setMyQrOpen(true)}
+                className="min-h-[38px] px-3 rounded-xl tc-gradient-soft border border-[var(--tc-border-strong)] text-xs font-bold text-[var(--tc-accent-cyan)] flex items-center gap-1.5 cursor-pointer tc-press whitespace-nowrap shrink-0"
               >
-                <ArrowLeft className="w-[18px] h-[18px]" />
+                <QrCode className="w-3.5 h-3.5" />
+                <span>{t.myQrOpenButton}</span>
               </button>
-            )}
-            <h1 className="text-xl font-extrabold text-[var(--tc-text)] truncate">{t.profileTitle}</h1>
+              <span className="text-xs font-mono-tabular font-semibold text-[var(--tc-accent-cyan)]">
+                @{user.username}
+              </span>
+            </div>
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setMyQrOpen(true)}
-              className="min-h-[38px] px-3 rounded-xl tc-gradient-soft border border-[var(--tc-border-strong)] text-xs font-bold text-[var(--tc-accent-cyan)] flex items-center gap-1.5 cursor-pointer tc-press whitespace-nowrap shrink-0"
-            >
-              <QrCode className="w-3.5 h-3.5" />
-              <span>{t.myQrOpenButton}</span>
-            </button>
-            <span className="text-xs font-mono-tabular font-semibold text-[var(--tc-accent-cyan)]">
-              @{user.username}
-            </span>
-          </div>
-        </div>
+        )}
 
         {/* Avatar & Basic Info Card */}
+        <SettingsSection
+          id="profile"
+          openId={openSection}
+          onToggle={toggleSection}
+          icon={<UserCircle2 className="w-4 h-4" />}
+          iconBgClass="bg-[var(--tc-accent-cyan-soft)] text-[var(--tc-accent-cyan)]"
+          title={t.profileTab}
+          embedded={embedded}
+        >
         <div className="rounded-[24px] bg-[var(--tc-surface)] border border-[var(--tc-border)] p-6 tc-shadow-card">
           <div className="flex flex-col sm:flex-row items-center gap-5">
             <div className="relative">
@@ -918,8 +961,75 @@ export function ProfileView({
             </button>
           </form>
         </div>
+        </SettingsSection>
+
+        {/* Starred Messages, Broadcast Lists & Communities Shortcuts */}
+        {(onOpenStarred || onOpenBroadcasts || onOpenDiscover) && (
+          <div className="rounded-[24px] bg-[var(--tc-surface)] border border-[var(--tc-border)] divide-y divide-[var(--tc-border)] overflow-hidden tc-shadow-card">
+            {onOpenStarred && (
+              <button
+                type="button"
+                onClick={onOpenStarred}
+                className="w-full min-h-[54px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[var(--tc-surface-2)] transition-colors cursor-pointer tc-press"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-2xl bg-amber-500/15 text-amber-500 flex items-center justify-center shrink-0">
+                    <Star className="w-4 h-4" />
+                  </div>
+                  <span className="text-sm font-semibold text-[var(--tc-text)] truncate">
+                    {t.starredMessagesTitle}
+                  </span>
+                </div>
+                <ChevronRight className="w-4 h-4 text-[var(--tc-text-subtle)] shrink-0" />
+              </button>
+            )}
+            {onOpenBroadcasts && (
+              <button
+                type="button"
+                onClick={onOpenBroadcasts}
+                className="w-full min-h-[54px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[var(--tc-surface-2)] transition-colors cursor-pointer tc-press"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-2xl bg-[var(--tc-accent-cyan-soft)] text-[var(--tc-accent-cyan)] flex items-center justify-center shrink-0">
+                    <Megaphone className="w-4 h-4" />
+                  </div>
+                  <span className="text-sm font-semibold text-[var(--tc-text)] truncate">
+                    {t.broadcastsTitle}
+                  </span>
+                </div>
+                <ChevronRight className="w-4 h-4 text-[var(--tc-text-subtle)] shrink-0" />
+              </button>
+            )}
+            {onOpenDiscover && (
+              <button
+                type="button"
+                onClick={onOpenDiscover}
+                className="w-full min-h-[54px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[var(--tc-surface-2)] transition-colors cursor-pointer tc-press"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-2xl bg-sky-500/15 text-sky-500 flex items-center justify-center shrink-0">
+                    <Compass className="w-4 h-4" />
+                  </div>
+                  <span className="text-sm font-semibold text-[var(--tc-text)] truncate">
+                    {t.discoverTitle}
+                  </span>
+                </div>
+                <ChevronRight className="w-4 h-4 text-[var(--tc-text-subtle)] shrink-0" />
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Cross-App Chat Link Card */}
+        <SettingsSection
+          id="share"
+          openId={openSection}
+          onToggle={toggleSection}
+          icon={<Share2 className="w-4 h-4" />}
+          iconBgClass="tc-gradient-soft text-[var(--tc-accent-cyan)]"
+          title={t.crossAppShareTitle}
+          embedded={embedded}
+        >
         {(() => {
           const origin = getPublicShareOrigin();
           const personalChatLink = origin
@@ -1057,8 +1167,23 @@ export function ProfileView({
             </div>
           );
         })()}
+        </SettingsSection>
 
         {/* Theme Switcher Card (Dark / Light) */}
+        <SettingsSection
+          id="theme"
+          openId={openSection}
+          onToggle={toggleSection}
+          icon={theme === 'dark' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+          iconBgClass="bg-[var(--tc-accent-cyan-soft)] text-[var(--tc-accent-cyan)]"
+          title={t.themeLabel}
+          badge={
+            <span className="text-[11px] font-medium text-[var(--tc-text-muted)]">
+              {theme === 'dark' ? t.themeDark : t.themeLight}
+            </span>
+          }
+          embedded={embedded}
+        >
         <div className="rounded-[24px] bg-[var(--tc-surface)] border border-[var(--tc-border)] p-5 flex flex-wrap items-center justify-between gap-4 tc-shadow-card">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-2xl bg-[var(--tc-accent-cyan-soft)] text-[var(--tc-accent-cyan)] flex items-center justify-center shrink-0">
@@ -1143,8 +1268,18 @@ export function ProfileView({
             ))}
           </div>
         </div>
+        </SettingsSection>
 
         {/* Phone Binding & SMS Verification Card */}
+        <SettingsSection
+          id="phone"
+          openId={openSection}
+          onToggle={toggleSection}
+          icon={<Phone className="w-4 h-4" />}
+          iconBgClass="bg-[var(--tc-accent-cyan-soft)] text-[var(--tc-accent-cyan)]"
+          title={t.phoneLabel}
+          embedded={embedded}
+        >
         <div className="rounded-[24px] bg-[var(--tc-surface)] border border-[var(--tc-border)] p-6 space-y-4 tc-shadow-card">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -1341,8 +1476,18 @@ export function ProfileView({
             />
           </button>
         </div>
+        </SettingsSection>
 
         {/* Granular Privacy Settings Card */}
+        <SettingsSection
+          id="privacy"
+          openId={openSection}
+          onToggle={toggleSection}
+          icon={<Lock className="w-4 h-4" />}
+          iconBgClass="bg-[var(--tc-accent-cyan-soft)] text-[var(--tc-accent-cyan)]"
+          title={t.privacySettingsTitle}
+          embedded={embedded}
+        >
         <div className="rounded-[24px] bg-[var(--tc-surface)] border border-[var(--tc-border)] p-5 space-y-4 tc-shadow-card">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-[var(--tc-accent-cyan-soft)] text-[var(--tc-accent-cyan)] flex items-center justify-center shrink-0">
@@ -1426,8 +1571,18 @@ export function ProfileView({
             </div>
           </div>
         </div>
+        </SettingsSection>
 
         {/* Chat Personalization Card */}
+        <SettingsSection
+          id="appearance"
+          openId={openSection}
+          onToggle={toggleSection}
+          icon={<Palette className="w-4 h-4" />}
+          iconBgClass="tc-gradient-soft text-[var(--tc-accent-cyan)]"
+          title={t.appearanceSettingsTitle}
+          embedded={embedded}
+        >
         <div className="rounded-[24px] bg-[var(--tc-surface)] border border-[var(--tc-border)] p-5 space-y-4 tc-shadow-card">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl tc-gradient-soft text-[var(--tc-accent-cyan)] flex items-center justify-center shrink-0">
@@ -1600,8 +1755,23 @@ export function ProfileView({
             </div>
           </div>
         </div>
+        </SettingsSection>
 
         {/* PIN Lock Card */}
+        <SettingsSection
+          id="pin"
+          openId={openSection}
+          onToggle={toggleSection}
+          icon={<KeyRound className="w-4 h-4" />}
+          iconBgClass="bg-[var(--tc-accent-cyan-soft)] text-[var(--tc-accent-cyan)]"
+          title={t.pinLockTitle}
+          badge={
+            pinEnabled ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+            ) : undefined
+          }
+          embedded={embedded}
+        >
         <div className="rounded-[24px] bg-[var(--tc-surface)] border border-[var(--tc-border)] p-5 space-y-3.5 tc-shadow-card">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
@@ -1732,8 +1902,25 @@ export function ProfileView({
             </div>
           )}
         </div>
+        </SettingsSection>
 
         {/* Linked Devices Card */}
+        <SettingsSection
+          id="devices"
+          openId={openSection}
+          onToggle={toggleSection}
+          icon={<Smartphone className="w-4 h-4" />}
+          iconBgClass="tc-gradient-soft text-[var(--tc-accent-cyan)]"
+          title={t.linkedDevicesTitle}
+          badge={
+            sessions.length > 0 ? (
+              <span className="px-2 py-0.5 rounded-lg bg-[var(--tc-accent-cyan-soft)] text-[var(--tc-accent-cyan)] text-[11px] font-bold font-mono-tabular">
+                {sessions.length}
+              </span>
+            ) : undefined
+          }
+          embedded={embedded}
+        >
         <div className="rounded-[24px] bg-[var(--tc-surface)] border border-[var(--tc-border)] p-5 space-y-3.5 tc-shadow-card">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-3 min-w-0 flex-1">
@@ -1936,8 +2123,18 @@ export function ProfileView({
             )}
           </div>
         </div>
+        </SettingsSection>
 
         {/* Account & Session Security Card */}
+        <SettingsSection
+          id="security"
+          openId={openSection}
+          onToggle={toggleSection}
+          icon={<ShieldCheck className="w-4 h-4" />}
+          iconBgClass="tc-gradient-soft text-[var(--tc-accent-cyan)]"
+          title={t.accountSecurityTitle}
+          embedded={embedded}
+        >
         <div className="rounded-[24px] bg-[var(--tc-surface)] border border-[var(--tc-border)] p-5 space-y-3.5 tc-shadow-card">
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-2xl tc-gradient-soft text-[var(--tc-accent-cyan)] flex items-center justify-center shrink-0">
@@ -2060,8 +2257,18 @@ export function ProfileView({
             </form>
           )}
         </div>
+        </SettingsSection>
 
         {/* Business Account Tools Card */}
+        <SettingsSection
+          id="business"
+          openId={openSection}
+          onToggle={toggleSection}
+          icon={<Briefcase className="w-4 h-4" />}
+          iconBgClass="tc-gradient-soft text-[var(--tc-accent-cyan)]"
+          title={t.businessTitle}
+          embedded={embedded}
+        >
         <div className="rounded-[24px] bg-[var(--tc-surface)] border border-[var(--tc-border)] p-5 space-y-4 tc-shadow-card">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-3 min-w-0">
@@ -2358,8 +2565,18 @@ export function ProfileView({
             </div>
           )}
         </div>
+        </SettingsSection>
 
         {/* Notifications & Sounds Settings Card */}
+        <SettingsSection
+          id="notifications"
+          openId={openSection}
+          onToggle={toggleSection}
+          icon={<Bell className="w-4 h-4" />}
+          iconBgClass="tc-gradient-soft text-[var(--tc-accent-cyan)]"
+          title={t.notifAndSoundsTitle}
+          embedded={embedded}
+        >
         <div className="rounded-[24px] bg-[var(--tc-surface)] border border-[var(--tc-border)] p-5 space-y-4 tc-shadow-card">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
@@ -2560,8 +2777,25 @@ export function ProfileView({
             })}
           </div>
         </div>
+        </SettingsSection>
 
         {/* Blocked Contacts (Blacklist) Section */}
+        <SettingsSection
+          id="blocked"
+          openId={openSection}
+          onToggle={toggleSection}
+          icon={<Ban className="w-4 h-4" />}
+          iconBgClass="bg-rose-500/12 text-rose-600 dark:text-rose-400"
+          title={t.blockedListTitle}
+          badge={
+            blockedUsers.length > 0 ? (
+              <span className="min-w-[22px] h-[22px] px-1.5 rounded-full bg-rose-500/12 border border-rose-500/30 text-[11px] font-mono-tabular font-bold text-rose-600 dark:text-rose-300 flex items-center justify-center">
+                {blockedUsers.length}
+              </span>
+            ) : undefined
+          }
+          embedded={embedded}
+        >
         <div className="rounded-[24px] bg-[var(--tc-surface)] border border-[var(--tc-border)] p-5 space-y-3.5 tc-shadow-card">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
@@ -2642,8 +2876,25 @@ export function ProfileView({
             </div>
           )}
         </div>
+        </SettingsSection>
 
         {/* Archived Chats Section */}
+        <SettingsSection
+          id="archived"
+          openId={openSection}
+          onToggle={toggleSection}
+          icon={<Archive className="w-4 h-4" />}
+          iconBgClass="tc-gradient-soft text-[var(--tc-accent-cyan)]"
+          title={t.hiddenChatsTitle}
+          badge={
+            hiddenChats.length > 0 ? (
+              <span className="min-w-[22px] h-[22px] px-1.5 rounded-full tc-gradient-soft border border-[var(--tc-border-strong)] text-[11px] font-mono-tabular font-bold text-[var(--tc-accent-cyan)] flex items-center justify-center">
+                {hiddenChats.length}
+              </span>
+            ) : undefined
+          }
+          embedded={embedded}
+        >
         <div className="rounded-[24px] bg-[var(--tc-surface)] border border-[var(--tc-border)] p-5 space-y-3.5 tc-shadow-card">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
@@ -2728,339 +2979,8 @@ export function ProfileView({
             </div>
           )}
         </div>
+        </SettingsSection>
 
-        {/* PWA Home Screen & Updates Card */}
-        <div className="rounded-[24px] bg-[var(--tc-surface)] border border-[var(--tc-border)] p-5 space-y-3 tc-shadow-card">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-2xl bg-[var(--tc-accent-cyan-soft)] text-[var(--tc-accent-cyan)] flex items-center justify-center shrink-0">
-                <Smartphone className="w-5 h-5" />
-              </div>
-              <div className="min-w-0">
-                <div className="text-sm font-semibold text-[var(--tc-text)] truncate">
-                  {t.installSectionTitle}
-                </div>
-                <div className="text-xs text-[var(--tc-text-muted)] leading-relaxed">
-                  {t.installSectionHint}
-                </div>
-              </div>
-            </div>
-            {isStandalone && (
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">
-                <CheckCircle2 className="w-4 h-4" />
-                <span>{t.installInstalledBadge}</span>
-              </span>
-            )}
-          </div>
-
-          {!isStandalone && (
-            <button
-              type="button"
-              onClick={async () => {
-                if (canInstallNative) {
-                  const accepted = await promptInstall();
-                  if (accepted) return;
-                }
-                setInstallModalOpen(true);
-              }}
-              className="w-full min-h-[44px] rounded-2xl tc-gradient-bg tc-shadow-glow text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer tc-press"
-            >
-              <Download className="w-4 h-4" />
-              <span>{t.installAppButton}</span>
-            </button>
-          )}
-
-            {showIosGuide && (
-              <div className="rounded-2xl tc-gradient-soft border border-[var(--tc-border-strong)] p-3.5 flex items-start gap-3">
-                <Share className="w-4 h-4 text-[var(--tc-accent-cyan)] shrink-0 mt-0.5" />
-                <div className="space-y-1 min-w-0">
-                  <div className="text-xs font-bold text-[var(--tc-text)]">{t.installIosHint}</div>
-                  <p className="text-[11px] text-[var(--tc-text-muted)] leading-relaxed">
-                    {t.installIosSteps}
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {(onCheckForUpdate || onApplyUpdate) && (
-              <div className="space-y-2">
-                {pwaUpdateAvailable && onApplyUpdate && (
-                  <button
-                    type="button"
-                    onClick={() => void onApplyUpdate()}
-                    className="w-full min-h-[42px] px-4 rounded-2xl tc-gradient-bg tc-shadow-glow text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer tc-press"
-                  >
-                    <RefreshCw className="w-4 h-4 shrink-0" />
-                    <span>{t.pwaUpdateAppAction}</span>
-                  </button>
-                )}
-                {onCheckForUpdate && (
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={updateCheckStatus === 'checking'}
-                      onClick={async () => {
-                        setUpdateCheckStatus('checking');
-                        try {
-                          const found = await onCheckForUpdate();
-                          setUpdateCheckStatus(found ? 'idle' : 'up-to-date');
-                        } catch {
-                          setUpdateCheckStatus('up-to-date');
-                        }
-                      }}
-                      className="flex-1 min-h-[42px] px-4 rounded-2xl bg-[var(--tc-surface-2)] border border-[var(--tc-border)] hover:border-[var(--tc-accent-cyan)] text-xs font-semibold text-[var(--tc-text)] flex items-center justify-center gap-2 cursor-pointer tc-press disabled:opacity-60"
-                    >
-                      <RefreshCw
-                        className={`w-4 h-4 shrink-0 ${updateCheckStatus === 'checking' ? 'animate-spin' : ''}`}
-                      />
-                      <span>{t.pwaCheckUpdateButton}</span>
-                    </button>
-                    {!pwaUpdateAvailable && onApplyUpdate && (
-                      <button
-                        type="button"
-                        onClick={() => void onApplyUpdate()}
-                        className="min-h-[42px] px-3.5 rounded-2xl tc-gradient-soft border border-[var(--tc-border-strong)] text-xs font-bold text-[var(--tc-accent-cyan)] flex items-center justify-center gap-1.5 cursor-pointer tc-press shrink-0"
-                        title={t.pwaUpdateAppAction}
-                      >
-                        <span>{t.pwaUpdateButton}</span>
-                      </button>
-                    )}
-                  </div>
-                )}
-                {updateCheckStatus === 'up-to-date' && (
-                  <div className="text-[11px] text-center text-emerald-600 dark:text-emerald-400 font-medium">
-                    {t.pwaUpToDateNotice}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-        {/* Google Cloud Sync Card */}
-        <div className="rounded-[24px] bg-[var(--tc-surface)] border border-[var(--tc-border)] p-5 space-y-3.5 tc-shadow-card">
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-[var(--tc-accent-cyan-soft)] text-[var(--tc-accent-cyan)] flex items-center justify-center shrink-0">
-              <Cloud className="w-5 h-5" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="text-sm font-semibold text-[var(--tc-text)]">{t.cloudSyncTitle}</div>
-              <div className="text-xs text-[var(--tc-text-muted)] mt-0.5 leading-relaxed">
-                {cloudUser?.email ? cloudUser.email : t.cloudSyncHint}
-              </div>
-            </div>
-          </div>
-
-          {cloudNotice && (
-            <div className="flex items-center gap-2 rounded-xl bg-emerald-500/12 border border-emerald-500/35 px-3 py-2 text-xs font-medium text-emerald-700 dark:text-emerald-200">
-              <Check className="w-4 h-4 shrink-0" />
-              <span>{cloudNotice}</span>
-            </div>
-          )}
-
-          {cloudError && (
-            <div className="rounded-xl bg-red-500/12 border border-red-500/35 px-3 py-2 text-xs font-medium text-red-700 dark:text-red-200">
-              {cloudError}
-            </div>
-          )}
-
-          {!cloudUser ? (
-            <button
-              type="button"
-              disabled={cloudBusy}
-              onClick={async () => {
-                setCloudBusy(true);
-                setCloudNotice('');
-                setCloudError('');
-                try {
-                  const fbUser = await signInWithGoogleCloud();
-                  await saveUserCloudSettings(fbUser.uid, {
-                    tajchatUserId: user.id,
-                    preferredLang: lang,
-                    themeMode: theme,
-                    appIconVariant: appearanceSettings.appIconVariant || getSavedAppIconVariant(),
-                    wallpaper: appearanceSettings.wallpaper,
-                    fontSize: appearanceSettings.fontSize,
-                    showContactPhotoWatermark: appearanceSettings.showContactPhotoWatermark,
-                    mutedChatIds: user.mutedChatIds || [],
-                  });
-                  setCloudNotice(t.cloudSyncSavedNotice);
-                } catch {
-                  setCloudError(t.cloudSyncErrorNotice);
-                } finally {
-                  setCloudBusy(false);
-                }
-              }}
-              className="w-full min-h-[44px] px-4 rounded-2xl tc-gradient-bg tc-shadow-glow text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer tc-press disabled:opacity-60"
-            >
-              <Cloud className="w-4 h-4" />
-              <span>{cloudBusy ? '...' : t.cloudSyncConnectButton}</span>
-            </button>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={cloudBusy}
-                onClick={async () => {
-                  setCloudBusy(true);
-                  setCloudNotice('');
-                  setCloudError('');
-                  try {
-                    await saveUserCloudSettings(cloudUser.uid, {
-                      tajchatUserId: user.id,
-                      preferredLang: lang,
-                      themeMode: theme,
-                      appIconVariant: appearanceSettings.appIconVariant || getSavedAppIconVariant(),
-                      wallpaper: appearanceSettings.wallpaper,
-                      fontSize: appearanceSettings.fontSize,
-                      showContactPhotoWatermark: appearanceSettings.showContactPhotoWatermark,
-                      mutedChatIds: user.mutedChatIds || [],
-                    });
-                    setCloudNotice(t.cloudSyncSavedNotice);
-                  } catch {
-                    setCloudError(t.cloudSyncErrorNotice);
-                  } finally {
-                    setCloudBusy(false);
-                  }
-                }}
-                className="flex-1 min-w-[130px] min-h-[44px] px-3.5 rounded-2xl tc-gradient-bg tc-shadow-glow text-white text-xs font-bold cursor-pointer tc-press disabled:opacity-60"
-              >
-                {cloudBusy ? '...' : t.cloudSyncNowButton}
-              </button>
-
-              <button
-                type="button"
-                disabled={cloudBusy}
-                onClick={async () => {
-                  setCloudBusy(true);
-                  setCloudNotice('');
-                  setCloudError('');
-                  try {
-                    const loaded = await loadUserCloudSettings(cloudUser.uid);
-                    if (!loaded) {
-                      setCloudNotice(t.cloudSyncEmptyNotice);
-                    } else {
-                      if (onApplyCloudSettings) {
-                        await onApplyCloudSettings(loaded);
-                      }
-                      setCloudNotice(t.cloudSyncRestoredNotice);
-                    }
-                  } catch {
-                    setCloudError(t.cloudSyncErrorNotice);
-                  } finally {
-                    setCloudBusy(false);
-                  }
-                }}
-                className="flex-1 min-w-[130px] min-h-[44px] px-3.5 rounded-2xl bg-[var(--tc-surface-2)] border border-[var(--tc-border)] hover:border-[var(--tc-accent-cyan)] text-xs font-semibold text-[var(--tc-text)] cursor-pointer tc-press disabled:opacity-60"
-              >
-                {t.cloudSyncRestoreButton}
-              </button>
-
-              <button
-                type="button"
-                disabled={cloudBusy}
-                onClick={async () => {
-                  setCloudBusy(true);
-                  setCloudNotice('');
-                  setCloudError('');
-                  try {
-                    await signOutGoogleCloud();
-                  } finally {
-                    setCloudBusy(false);
-                  }
-                }}
-                className="min-h-[44px] px-3.5 rounded-2xl bg-red-500/12 border border-red-500/30 text-xs font-semibold text-red-600 dark:text-red-300 hover:bg-red-500/20 cursor-pointer tc-press disabled:opacity-60"
-              >
-                {t.cloudSyncDisconnectButton}
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Database / Auth Readiness Info */}
-        <div className="rounded-[24px] bg-[var(--tc-surface)] border border-[var(--tc-border)] p-5 flex items-start gap-3 tc-shadow-card">
-          <div className="w-10 h-10 rounded-2xl bg-[var(--tc-accent-cyan-soft)] text-[var(--tc-accent-cyan)] flex items-center justify-center shrink-0">
-            <Database className="w-5 h-5" />
-          </div>
-          <div className="text-xs text-[var(--tc-text-muted)] leading-relaxed">
-            {t.dbReadyNote}
-          </div>
-        </div>
-
-        {/* Help & Feedback Card */}
-        <div className="rounded-[24px] bg-[var(--tc-surface)] border border-[var(--tc-border)] p-5 space-y-3.5 tc-shadow-card">
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-2xl tc-gradient-soft text-[var(--tc-accent-cyan)] flex items-center justify-center shrink-0">
-              <HelpCircle className="w-5 h-5" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="text-sm font-semibold text-[var(--tc-text)]">{t.helpFeedbackTitle}</div>
-              <div className="text-xs text-[var(--tc-text-muted)] mt-0.5 leading-relaxed">
-                {t.helpFeedbackHint}
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setHelpModalOpen(true)}
-            className="w-full min-h-[44px] px-4 rounded-2xl tc-gradient-soft border border-[var(--tc-border-strong)] text-xs font-bold text-[var(--tc-accent-cyan)] flex items-center justify-center gap-2 cursor-pointer tc-press hover:opacity-90"
-          >
-            <HelpCircle className="w-4 h-4 shrink-0" />
-            <span>{t.helpFeedbackOpenButton}</span>
-          </button>
-        </div>
-
-        {/* Legal & Google Play Account Deletion Card */}
-        <div className="rounded-[24px] bg-[var(--tc-surface)] border border-[var(--tc-border)] p-5 space-y-3 tc-shadow-card">
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-[var(--tc-accent-cyan-soft)] text-[var(--tc-accent-cyan)] flex items-center justify-center shrink-0">
-              <FileText className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-sm font-bold text-[var(--tc-text)]">{t.legalSectionTitle}</h2>
-              <p className="text-xs text-[var(--tc-text-muted)]">{t.releaseUrlsLabel}</p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => setLegalModalTab('privacy')}
-              className="min-h-[44px] px-3.5 rounded-2xl bg-[var(--tc-surface-2)] border border-[var(--tc-border)] hover:border-[var(--tc-accent-cyan)] text-xs font-semibold text-[var(--tc-text)] flex items-center gap-2 cursor-pointer tc-press"
-            >
-              <ShieldCheck className="w-4 h-4 text-[var(--tc-accent-cyan)] shrink-0" />
-              <span className="truncate">{t.privacyPolicyLink}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setLegalModalTab('terms')}
-              className="min-h-[44px] px-3.5 rounded-2xl bg-[var(--tc-surface-2)] border border-[var(--tc-border)] hover:border-[var(--tc-accent-cyan)] text-xs font-semibold text-[var(--tc-text)] flex items-center gap-2 cursor-pointer tc-press"
-            >
-              <FileText className="w-4 h-4 text-[var(--tc-accent-cyan)] shrink-0" />
-              <span className="truncate">{t.termsOfServiceLink}</span>
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setLegalModalTab('delete-account')}
-            className="w-full min-h-[44px] px-3.5 rounded-2xl bg-red-500/8 hover:bg-red-500/15 border border-red-500/25 text-xs font-semibold text-red-600 dark:text-red-300 flex items-center justify-center gap-2 cursor-pointer tc-press"
-          >
-            <Trash2 className="w-4 h-4 shrink-0" />
-            <span>{t.deleteAccountLink}</span>
-          </button>
-        </div>
-
-        {/* Logout */}
-        <button
-          type="button"
-          onClick={onLogout}
-          className="w-full min-h-[48px] rounded-2xl bg-red-500/12 hover:bg-red-500/20 border border-red-500/30 text-red-600 dark:text-red-300 text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer tc-press"
-        >
-          <LogOut className="w-4 h-4" />
-          <span>{t.logoutButton}</span>
-        </button>
       </div>
 
       {pinModalOpen && (
@@ -3077,33 +2997,6 @@ export function ProfileView({
         />
       )}
 
-      {legalModalTab && (
-        <LegalDocsView
-          mode="modal"
-          initialTab={legalModalTab}
-          lang={lang}
-          onChangeLang={onChangeLang}
-          t={t}
-          currentUser={user}
-          onAccountDeleted={() => {
-            setLegalModalTab(null);
-            if (onAccountDeleted) {
-              onAccountDeleted();
-            } else {
-              onLogout();
-            }
-          }}
-          onClose={() => setLegalModalTab(null)}
-        />
-      )}
-
-      <HelpFeedbackModal
-        open={helpModalOpen}
-        lang={lang}
-        t={t}
-        onClose={() => setHelpModalOpen(false)}
-      />
-
       <QrInviteModal
         open={myQrOpen}
         mode="profile"
@@ -3111,16 +3004,6 @@ export function ProfileView({
         displayName={user.displayName}
         t={t}
         onClose={() => setMyQrOpen(false)}
-      />
-
-      <InstallAppModal
-        open={installModalOpen}
-        onClose={() => setInstallModalOpen(false)}
-        t={t}
-        isIOS={isIOS}
-        isAndroid={isAndroid}
-        canInstallNative={canInstallNative}
-        onPromptInstall={promptInstall}
       />
     </div>
   );

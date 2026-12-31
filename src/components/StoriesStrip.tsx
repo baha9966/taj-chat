@@ -9,6 +9,8 @@ interface StoriesStripProps {
   stories: StoryItem[];
   currentUser: SelfUser;
   t: TranslationDict;
+  composerOpen?: boolean;
+  onComposerOpenChange?: (open: boolean) => void;
   onStoryCreated: (story: StoryItem) => void;
   onStoryDeleted: (storyId: string) => void;
   onStoryViewed: (storyId: string, viewerId: string) => void;
@@ -28,11 +30,22 @@ export function StoriesStrip({
   stories,
   currentUser,
   t,
+  composerOpen: controlledComposerOpen,
+  onComposerOpenChange,
   onStoryCreated,
   onStoryDeleted,
   onStoryViewed,
 }: StoriesStripProps) {
-  const [composerOpen, setComposerOpen] = useState(false);
+  const [internalComposerOpen, setInternalComposerOpen] = useState(false);
+  const composerOpen =
+    controlledComposerOpen !== undefined ? controlledComposerOpen : internalComposerOpen;
+  const setComposerOpen = (open: boolean) => {
+    if (onComposerOpenChange) {
+      onComposerOpenChange(open);
+    } else {
+      setInternalComposerOpen(open);
+    }
+  };
   const [storyMode, setStoryMode] = useState<'text' | 'image' | 'video'>('text');
   const [storyText, setStoryText] = useState('');
   const [storyBgColor, setStoryBgColor] = useState(STORY_BG_COLORS[0]);
@@ -187,77 +200,79 @@ export function StoriesStrip({
     }
   }
 
+  const showStrip = ownStories.length > 0 || otherGroups.length > 0;
+
   return (
     <>
-      <div className="px-2.5 py-1.5 border-b border-[var(--tc-border)] flex items-center gap-2.5 overflow-x-auto no-scrollbar">
-        {/* Own Story Slot */}
-        <div className="flex flex-col items-center gap-0.5 shrink-0 w-12">
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => (ownStories.length > 0 ? openViewer(currentUser.id) : setComposerOpen(true))}
-              className={`p-0.5 rounded-[15px] cursor-pointer tc-press ${
-                ownStories.length > 0
-                  ? 'tc-gradient-bg'
-                  : 'border border-dashed border-[var(--tc-border-strong)]'
-              }`}
-              aria-label={t.myStoryLabel}
-            >
-              <div className="p-0.5 rounded-[13px] bg-[var(--tc-surface)]">
-                <Avatar
-                  name={currentUser.displayName}
-                  imageUrl={currentUser.avatarUrl}
-                  color={currentUser.avatarColor}
-                  size="sm"
-                />
+      {showStrip && (
+        <div className="px-2.5 py-1.5 border-b border-[var(--tc-border)] flex items-center gap-2.5 overflow-x-auto no-scrollbar">
+          {/* Own Story Slot (shown only when user has active stories) */}
+          {ownStories.length > 0 && (
+            <div className="flex flex-col items-center gap-0.5 shrink-0 w-12">
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => openViewer(currentUser.id)}
+                  className="p-0.5 rounded-[15px] cursor-pointer tc-press tc-gradient-bg"
+                  aria-label={t.myStoryLabel}
+                >
+                  <div className="p-0.5 rounded-[13px] bg-[var(--tc-surface)]">
+                    <Avatar
+                      name={currentUser.displayName}
+                      imageUrl={currentUser.avatarUrl}
+                      color={currentUser.avatarColor}
+                      size="sm"
+                    />
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setComposerOpen(true)}
+                  className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full tc-gradient-bg text-white border-[1.5px] border-[var(--tc-surface)] flex items-center justify-center cursor-pointer"
+                  aria-label={t.addStoryButton}
+                  title={t.addStoryButton}
+                >
+                  <Plus className="w-2.5 h-2.5" />
+                </button>
               </div>
-            </button>
-            <button
-              type="button"
-              onClick={() => setComposerOpen(true)}
-              className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full tc-gradient-bg text-white border-[1.5px] border-[var(--tc-surface)] flex items-center justify-center cursor-pointer"
-              aria-label={t.addStoryButton}
-              title={t.addStoryButton}
-            >
-              <Plus className="w-2.5 h-2.5" />
-            </button>
-          </div>
-          <span className="text-[10px] font-medium text-[var(--tc-text-muted)] truncate w-full text-center">
-            {ownStories.length > 0 ? t.myStoryLabel : t.addStoryButton}
-          </span>
-        </div>
-
-        {/* Contacts / Peers Stories */}
-        {otherGroups.map((group) => {
-          const name = group.author?.displayName || 'User';
-          return (
-            <button
-              key={group.userId}
-              type="button"
-              onClick={() => openViewer(group.userId)}
-              className="flex flex-col items-center gap-0.5 shrink-0 w-12 cursor-pointer tc-press"
-            >
-              <div
-                className={`p-0.5 rounded-[15px] ${
-                  group.hasUnseen ? 'tc-gradient-bg' : 'bg-[var(--tc-border-strong)]'
-                }`}
-              >
-                <div className="p-0.5 rounded-[13px] bg-[var(--tc-surface)]">
-                  <Avatar
-                    name={name}
-                    imageUrl={group.author?.avatarUrl}
-                    color={group.author?.avatarColor}
-                    size="sm"
-                  />
-                </div>
-              </div>
-              <span className="text-[10px] font-medium text-[var(--tc-text)] truncate w-full text-center">
-                {name}
+              <span className="text-[10px] font-medium text-[var(--tc-text-muted)] truncate w-full text-center">
+                {t.myStoryLabel}
               </span>
-            </button>
-          );
-        })}
-      </div>
+            </div>
+          )}
+
+          {/* Contacts / Peers Stories */}
+          {otherGroups.map((group) => {
+            const name = group.author?.displayName || 'User';
+            return (
+              <button
+                key={group.userId}
+                type="button"
+                onClick={() => openViewer(group.userId)}
+                className="flex flex-col items-center gap-0.5 shrink-0 w-12 cursor-pointer tc-press"
+              >
+                <div
+                  className={`p-0.5 rounded-[15px] ${
+                    group.hasUnseen ? 'tc-gradient-bg' : 'bg-[var(--tc-border-strong)]'
+                  }`}
+                >
+                  <div className="p-0.5 rounded-[13px] bg-[var(--tc-surface)]">
+                    <Avatar
+                      name={name}
+                      imageUrl={group.author?.avatarUrl}
+                      color={group.author?.avatarColor}
+                      size="sm"
+                    />
+                  </div>
+                </div>
+                <span className="text-[10px] font-medium text-[var(--tc-text)] truncate w-full text-center">
+                  {name}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Add Story Modal */}
       {composerOpen && (

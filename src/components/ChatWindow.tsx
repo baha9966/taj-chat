@@ -2915,9 +2915,9 @@ export function ChatWindow({
   }, [chat.type, chat.participants, currentUser.id]);
 
   return (
-    <div key={chat.id} className="flex flex-col h-full bg-[var(--tc-bg)] relative tc-screen-enter">
+    <div key={chat.id} className="flex flex-col h-full min-h-0 overflow-hidden bg-[var(--tc-bg)] relative tc-screen-enter">
       {/* Top Chat Header */}
-      <header className="min-h-[54px] shrink-0 px-2 sm:px-3 py-1 border-b border-[var(--tc-border)] bg-[var(--tc-surface)]/95 backdrop-blur-md flex items-center justify-between gap-1.5 z-20">
+      <header className="relative min-h-[54px] shrink-0 px-2 sm:px-3 py-1 border-b border-[var(--tc-border)] bg-[var(--tc-surface)] flex items-center justify-between gap-1.5 z-20">
         <div className="flex items-center gap-1.5 min-w-0 flex-1">
           <button
             type="button"
@@ -3312,8 +3312,8 @@ export function ChatWindow({
 
       {/* Info Drawer */}
       {showInfo && (
-        <div className="border-b border-[var(--tc-border)] bg-[var(--tc-surface)] px-4 py-4 space-y-3 z-10 tc-screen-enter">
-          <div className="flex items-center justify-between">
+        <div className="relative z-20 shrink-0 max-h-[calc(100%-54px)] flex flex-col border-b border-[var(--tc-border)] bg-[var(--tc-surface)] shadow-lg overflow-hidden tc-screen-enter">
+          <div className="shrink-0 flex items-center justify-between px-4 py-3 border-b border-[var(--tc-border)] bg-[var(--tc-surface)]">
             <span className="text-xs font-bold text-[var(--tc-accent-cyan)]">{t.accountInfo}</span>
             <button
               type="button"
@@ -3323,6 +3323,7 @@ export function ChatWindow({
               {t.closeButton}
             </button>
           </div>
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-3">
           {peer ? (
             <div className="space-y-2 text-sm">
               <div className="flex flex-wrap items-center gap-2">
@@ -3631,6 +3632,7 @@ export function ChatWindow({
                 )}
               </button>
             )}
+          </div>
           </div>
         </div>
       )}

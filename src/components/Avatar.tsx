@@ -5,13 +5,14 @@ interface AvatarProps {
   name: string;
   imageUrl?: string;
   color?: string;
-  size?: 'sm' | 'md' | 'lg' | 'xl';
+  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   isOnline?: boolean;
   isSaved?: boolean;
   isGroup?: boolean;
 }
 
 const SIZE_CLASSES: Record<NonNullable<AvatarProps['size']>, string> = {
+  xs: 'w-7 h-7 text-[11px]',
   sm: 'w-9 h-9 text-xs',
   md: 'w-10 h-10 text-sm',
   lg: 'w-11 h-11 text-base',

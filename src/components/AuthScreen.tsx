@@ -1,12 +1,15 @@
-import { ArrowLeft, CheckCircle2, Download, Eye, EyeOff, KeyRound, Lock, MessageSquareCode, Phone, User } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Download, Eye, EyeOff, KeyRound, Lock, MessageSquareCode, Phone } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ApiError,
+  completePhoneSignup,
   confirmPasswordReset,
   loginUser,
   registerUser,
   requestPasswordResetCode,
+  requestPhoneLoginCode,
   verifyPasswordResetCode,
+  verifyPhoneLoginCode,
 } from '../api/client';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import type { TranslationDict } from '../i18n/translations';
@@ -27,15 +30,17 @@ interface AuthScreenProps {
 type ResetStep = 0 | 1 | 2 | 3;
 
 export function AuthScreen({ lang, onChangeLang, t, onAuthenticated }: AuthScreenProps) {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
-  const [username, setUsername] = useState('');
+  const [mode, setMode] = useState<'phone-otp' | 'password' | 'register'>('phone-otp');
+  const [otpStep, setOtpStep] = useState<'phone' | 'code' | 'name'>('phone');
   const [phone, setPhone] = useState('');
-  const [secondaryPhone, setSecondaryPhone] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [otpCooldownSec, setOtpCooldownSec] = useState(0);
+  const [otpDevCode, setOtpDevCode] = useState('');
+  const [signupTicket, setSignupTicket] = useState('');
   const [displayName, setDisplayName] = useState('');
-  const [bio, setBio] = useState('');
-  const [birthday, setBirthday] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [smsNotConfigured, setSmsNotConfigured] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -51,17 +56,19 @@ export function AuthScreen({ lang, onChangeLang, t, onAuthenticated }: AuthScree
   const [cooldownSec, setCooldownSec] = useState(0);
   const [devPreviewCode, setDevPreviewCode] = useState('');
   const [legalModalTab, setLegalModalTab] = useState<LegalDocTab | null>(null);
+  const [acceptedOffer, setAcceptedOffer] = useState(false);
   const [installModalOpen, setInstallModalOpen] = useState(false);
   const { isStandalone, isIOS, isAndroid, canInstallNative, promptInstall } = usePWAInstall();
   const errorAlertRef = useRef<HTMLDivElement | null>(null);
+  const submitInFlightRef = useRef(false);
 
-  async function handleDownloadAppClick() {
+  const handleDownloadAppClick = async () => {
     if (canInstallNative) {
       const accepted = await promptInstall();
       if (accepted) return;
     }
     setInstallModalOpen(true);
-  }
+  };
 
   useEffect(() => {
     if (errorMsg && errorAlertRef.current) {
@@ -77,8 +84,100 @@ export function AuthScreen({ lang, onChangeLang, t, onAuthenticated }: AuthScree
     return () => window.clearInterval(timer);
   }, [cooldownSec]);
 
+  useEffect(() => {
+    if (otpCooldownSec <= 0) return;
+    const timer = window.setInterval(() => {
+      setOtpCooldownSec((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [otpCooldownSec]);
+
+  const copy =
+    lang === 'tj'
+      ? {
+          title: 'Вуруд бо рақами телефон',
+          subtitle: 'Бе логин ва бе парол — танҳо рақам ва коди тасдиқ.',
+          sendCode: 'Гирифтани код',
+          codeLabel: 'Коди 6-рақама аз SMS',
+          codeHint: 'Кодро ба рақами зерин фиристодем:',
+          changePhone: 'Иваз кардани рақам',
+          resendCode: 'Дубора фиристодан',
+          resendIn: 'Дубора баъд аз',
+          verifyLogin: 'Ворид шудан',
+          nameTitle: 'Номи шумо',
+          nameSubtitle: 'Ин рақам нав аст. Танҳо номи худро нависед.',
+          startChat: 'Оғози гуфтугӯ',
+          usePasswordFallback: 'Вуруд бо рақам ва парол',
+          usePhoneOtp: 'Вуруд танҳо бо рақам (бе парол)',
+          smsNotConfigured:
+            'SMS-шлюз дар сервер ҳанӯз танзим нашудааст. Бо рақам ва парол ворид шавед ё калиди SMS-ро илова кунед.',
+          devCodeLabel: 'Коди санҷишӣ (dev):',
+        }
+      : lang === 'en'
+        ? {
+            title: 'Sign in with phone number',
+            subtitle: 'No username and no password — just your phone number and a one-time code.',
+            sendCode: 'Get code',
+            codeLabel: '6-digit verification code',
+            codeHint: 'We sent a code to:',
+            changePhone: 'Change number',
+            resendCode: 'Resend code',
+            resendIn: 'Resend in',
+            verifyLogin: 'Continue',
+            nameTitle: 'Your name',
+            nameSubtitle: 'This phone number is new. Just enter your display name.',
+            startChat: 'Start chatting',
+            usePasswordFallback: 'Sign in with phone and password',
+            usePhoneOtp: 'Sign in with phone number only',
+            smsNotConfigured:
+              'SMS gateway is not configured on this server yet. Please sign in with your phone and password or configure an SMS provider.',
+            devCodeLabel: 'Test code (dev):',
+          }
+        : lang === 'zh'
+          ? {
+              title: '手机号验证码登录',
+              subtitle: '无需用户名和密码，只需输入手机号和验证码。',
+              sendCode: '获取验证码',
+              codeLabel: '6位验证码',
+              codeHint: '验证码已发送至：',
+              changePhone: '更换号码',
+              resendCode: '重新发送',
+              resendIn: '重新发送倒计时',
+              verifyLogin: '登录',
+              nameTitle: '您的名字',
+              nameSubtitle: '该手机号为新账号，请输入昵称即可开始使用。',
+              startChat: '开始聊天',
+              usePasswordFallback: '使用手机号和密码登录',
+              usePhoneOtp: '仅用手机号验证码登录',
+              smsNotConfigured: '服务器尚未配置短信通道，请使用手机号和密码登录，或先配置短信服务。',
+              devCodeLabel: '测试验证码 (dev)：',
+            }
+          : {
+              title: 'Вход по номеру телефона',
+              subtitle: 'Без логина и без пароля — просто введите номер и код подтверждения.',
+              sendCode: 'Получить код',
+              codeLabel: '6-значный код из SMS',
+              codeHint: 'Код отправлен на номер:',
+              changePhone: 'Изменить номер',
+              resendCode: 'Отправить снова',
+              resendIn: 'Повторно через',
+              verifyLogin: 'Войти',
+              nameTitle: 'Ваше имя',
+              nameSubtitle: 'Этот номер новый — просто укажите имя, чтобы начать общение.',
+              startChat: 'Начать общение',
+              usePasswordFallback: 'Войти по номеру и паролю',
+              usePhoneOtp: 'Войти только по номеру (без пароля)',
+              smsNotConfigured:
+                'SMS-шлюз на сервере ещё не настроен. Войдите по номеру и паролю или добавьте ключ SMS-провайдера.',
+              devCodeLabel: 'Код для проверки (dev):',
+            };
+
   function mapApiError(err: unknown): string {
     if (err instanceof ApiError) {
+      if (err.code === 'SMS_NOT_CONFIGURED') {
+        setSmsNotConfigured(true);
+        return copy.smsNotConfigured;
+      }
       const mapped = (t.errors as Record<string, string>)[err.code] || t.errors.GENERIC;
       if (err.code === 'INVALID_CODE' && typeof err.attemptsLeft === 'number') {
         return `${mapped} (${t.attemptsLeftLabel} ${err.attemptsLeft})`;
@@ -97,7 +196,7 @@ export function AuthScreen({ lang, onChangeLang, t, onAuthenticated }: AuthScree
   }
 
   function openResetFlow() {
-    const maybePhone = normalizePhone(username);
+    const maybePhone = normalizePhone(phone);
     setResetPhone(maybePhone || '');
     setResetCode('');
     setResetToken('');
@@ -111,7 +210,8 @@ export function AuthScreen({ lang, onChangeLang, t, onAuthenticated }: AuthScree
 
   function exitResetFlow(successText = '') {
     setResetStep(0);
-    setMode('login');
+    setMode('phone-otp');
+    setOtpStep('phone');
     setResetCode('');
     setResetToken('');
     setNewPassword('');
@@ -122,66 +222,180 @@ export function AuthScreen({ lang, onChangeLang, t, onAuthenticated }: AuthScree
     setSuccessMsg(successText);
   }
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
+  async function handleRequestPhoneCode(e?: FormEvent) {
+    if (e) e.preventDefault();
+    if (submitInFlightRef.current) return;
     setErrorMsg('');
     setSuccessMsg('');
+    setSmsNotConfigured(false);
 
-    if (mode === 'register') {
-      const cleanUsername = username.trim().toLowerCase().replace(/^@+/, '');
-      if (!/^[a-z0-9_]{3,24}$/.test(cleanUsername)) {
-        setErrorMsg(t.errors.INVALID_USERNAME);
-        return;
-      }
-      const cleanDisplayName = displayName.trim();
-      if (cleanDisplayName.length < 1 || cleanDisplayName.length > 60) {
-        setErrorMsg(t.errors.INVALID_DISPLAY_NAME);
-        return;
-      }
-      const normalized = normalizePhone(phone);
-      if (!normalized) {
-        setErrorMsg(t.errors.INVALID_PHONE);
-        return;
-      }
-      const trimmedSecondary = secondaryPhone.trim();
-      const normalizedSecondary = trimmedSecondary ? normalizePhone(trimmedSecondary) : null;
-      if (trimmedSecondary && !normalizedSecondary) {
-        setErrorMsg(t.errors.INVALID_PHONE);
-        return;
-      }
-      if (password.length < 6 || password.length > 128) {
-        setErrorMsg(t.errors.INVALID_PASSWORD);
-        return;
-      }
-      setLoading(true);
-      try {
-        const res = await registerUser({
-          username: cleanUsername,
-          displayName: cleanDisplayName,
-          phone: normalized,
-          ...(normalizedSecondary && normalizedSecondary !== normalized
-            ? { secondaryPhone: normalizedSecondary }
-            : {}),
-          password,
-          bio,
-          ...(birthday.trim() ? { birthday: birthday.trim() } : {}),
-        });
-        onAuthenticated(res.user);
-      } catch (err) {
-        setErrorMsg(mapApiError(err));
-      } finally {
-        setLoading(false);
-      }
+    const normalized = normalizePhone(phone);
+    if (!normalized) {
+      setErrorMsg(t.errors.INVALID_PHONE);
       return;
     }
 
+    submitInFlightRef.current = true;
     setLoading(true);
     try {
-      const res = await loginUser({ identifier: username, password });
+      const res = await requestPhoneLoginCode(normalized);
+      setPhone(normalized);
+      setOtpCode('');
+      setOtpCooldownSec(res.cooldownSec || 60);
+      setOtpDevCode(res.devPreviewCode || '');
+      setOtpStep('code');
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'COOLDOWN_ACTIVE' && err.retryAfterSec) {
+        setOtpCooldownSec(err.retryAfterSec);
+      }
+      setErrorMsg(mapApiError(err));
+    } finally {
+      submitInFlightRef.current = false;
+      setLoading(false);
+    }
+  }
+
+  async function handleVerifyPhoneCode(e: FormEvent) {
+    e.preventDefault();
+    if (submitInFlightRef.current) return;
+    setErrorMsg('');
+    setSuccessMsg('');
+
+    const normalized = normalizePhone(phone);
+    const cleanCode = otpCode.replace(/\D/g, '');
+    if (!normalized) {
+      setErrorMsg(t.errors.INVALID_PHONE);
+      return;
+    }
+    if (cleanCode.length !== 6) {
+      setErrorMsg(t.errors.INVALID_CODE);
+      return;
+    }
+
+    submitInFlightRef.current = true;
+    setLoading(true);
+    try {
+      const res = await verifyPhoneLoginCode(normalized, cleanCode);
+      if ('needsProfile' in res && res.needsProfile) {
+        setSignupTicket(res.signupTicket);
+        setDisplayName('');
+        setOtpStep('name');
+        return;
+      }
+      if ('user' in res && res.user) {
+        onAuthenticated(res.user);
+      }
+    } catch (err) {
+      setErrorMsg(mapApiError(err));
+    } finally {
+      submitInFlightRef.current = false;
+      setLoading(false);
+    }
+  }
+
+  async function handleCompletePhoneSignup(e: FormEvent) {
+    e.preventDefault();
+    if (submitInFlightRef.current) return;
+    setErrorMsg('');
+    const cleanName = displayName.trim();
+    if (cleanName.length < 1 || cleanName.length > 60) {
+      setErrorMsg(t.errors.INVALID_DISPLAY_NAME);
+      return;
+    }
+    if (!acceptedOffer) {
+      setErrorMsg(t.errors.OFFER_REQUIRED);
+      return;
+    }
+
+    submitInFlightRef.current = true;
+    setLoading(true);
+    try {
+      const res = await completePhoneSignup({
+        signupTicket,
+        displayName: cleanName,
+        acceptedOffer: true,
+      });
+      onAuthenticated(res.user);
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'CODE_EXPIRED') {
+        setOtpStep('phone');
+        setSignupTicket('');
+      }
+      setErrorMsg(mapApiError(err));
+    } finally {
+      submitInFlightRef.current = false;
+      setLoading(false);
+    }
+  }
+
+  async function handleRegisterSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (submitInFlightRef.current) return;
+    setErrorMsg('');
+    setSuccessMsg('');
+
+    const normalized = normalizePhone(phone);
+    if (!normalized) {
+      setErrorMsg(t.errors.INVALID_PHONE);
+      return;
+    }
+    const cleanDisplayName = displayName.trim();
+    if (cleanDisplayName.length < 1 || cleanDisplayName.length > 60) {
+      setErrorMsg(t.errors.INVALID_DISPLAY_NAME);
+      return;
+    }
+    if (password.length < 6 || password.length > 128) {
+      setErrorMsg(t.errors.INVALID_PASSWORD);
+      return;
+    }
+    if (!acceptedOffer) {
+      setErrorMsg(t.errors.OFFER_REQUIRED);
+      return;
+    }
+
+    submitInFlightRef.current = true;
+    setLoading(true);
+    try {
+      const res = await registerUser({
+        displayName: cleanDisplayName,
+        phone: normalized,
+        password,
+        acceptedOffer: true,
+      });
       onAuthenticated(res.user);
     } catch (err) {
       setErrorMsg(mapApiError(err));
     } finally {
+      submitInFlightRef.current = false;
+      setLoading(false);
+    }
+  }
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (submitInFlightRef.current) return;
+    setErrorMsg('');
+    setSuccessMsg('');
+
+    const normalized = normalizePhone(phone);
+    if (!normalized) {
+      setErrorMsg(t.errors.INVALID_PHONE);
+      return;
+    }
+    if (!password) {
+      setErrorMsg(t.errors.MISSING_CREDENTIALS);
+      return;
+    }
+
+    submitInFlightRef.current = true;
+    setLoading(true);
+    try {
+      const res = await loginUser({ identifier: normalized, password });
+      onAuthenticated(res.user);
+    } catch (err) {
+      setErrorMsg(mapApiError(err));
+    } finally {
+      submitInFlightRef.current = false;
       setLoading(false);
     }
   }
@@ -247,7 +461,7 @@ export function AuthScreen({ lang, onChangeLang, t, onAuthenticated }: AuthScree
     setLoading(true);
     try {
       await confirmPasswordReset(resetToken, newPassword);
-      setUsername(resetPhone);
+      setPhone(resetPhone);
       exitResetFlow(t.passwordChangedSuccess);
     } catch (err) {
       setErrorMsg(mapApiError(err));
@@ -285,12 +499,11 @@ export function AuthScreen({ lang, onChangeLang, t, onAuthenticated }: AuthScree
             <button
               type="button"
               onClick={() => void handleDownloadAppClick()}
-              className="min-h-[38px] px-3 rounded-xl bg-[var(--tc-surface)] border border-[var(--tc-border)] hover:border-[var(--tc-accent-cyan)] text-xs font-semibold text-[var(--tc-accent-cyan)] flex items-center gap-1.5 cursor-pointer tc-press shrink-0"
-              aria-label={t.installAppButton}
+              className="min-h-[36px] px-3 rounded-xl bg-[var(--tc-surface)] border border-[var(--tc-border)] hover:border-[var(--tc-accent-cyan)] text-xs font-semibold text-[var(--tc-accent-cyan)] flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tc-press"
               title={t.installAppButton}
             >
               <Download className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden sm:inline whitespace-nowrap">{t.installAppButton}</span>
+              <span className="hidden sm:inline">{t.installAppButton}</span>
             </button>
           )}
           <div className="flex items-center gap-1 p-1 rounded-xl bg-[var(--tc-surface)] border border-[var(--tc-border)]">
@@ -371,17 +584,20 @@ export function AuthScreen({ lang, onChangeLang, t, onAuthenticated }: AuthScree
             </div>
 
           {resetStep === 0 ? (
-            <>
-              {/* Mode Segmented Control */}
-              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[var(--tc-input)] border border-[var(--tc-border)] mb-6">
+            <div key={`${mode}-${otpStep}`} className="tc-screen-enter space-y-5">
+              {/* Top Segmented Tabs: Login / Register */}
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[var(--tc-input)] border border-[var(--tc-border)]">
                 <button
                   type="button"
                   onClick={() => {
-                    setMode('login');
+                    setMode('phone-otp');
+                    setOtpStep('phone');
                     setErrorMsg('');
+                    setSuccessMsg('');
+                    setSmsNotConfigured(false);
                   }}
                   className={`min-h-[42px] px-2 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer tc-press ${
-                    mode === 'login'
+                    mode !== 'register'
                       ? 'tc-gradient-bg text-white tc-shadow-glow'
                       : 'text-[var(--tc-text-muted)] hover:text-[var(--tc-text)]'
                   }`}
@@ -391,13 +607,10 @@ export function AuthScreen({ lang, onChangeLang, t, onAuthenticated }: AuthScree
                 <button
                   type="button"
                   onClick={() => {
-                    if (/^[+\d\s().-]+$/.test(username.trim()) && /[0-9]{4,}/.test(username)) {
-                      if (!phone.trim()) setPhone(username.trim());
-                      setUsername('');
-                    }
                     setMode('register');
                     setErrorMsg('');
                     setSuccessMsg('');
+                    setSmsNotConfigured(false);
                   }}
                   className={`min-h-[42px] px-2 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer tc-press ${
                     mode === 'register'
@@ -409,124 +622,290 @@ export function AuthScreen({ lang, onChangeLang, t, onAuthenticated }: AuthScree
                 </button>
               </div>
 
-              <div key={mode} className="tc-screen-enter">
-                {successMsg && (
-                  <div
-                    role="status"
-                    className="mb-4 flex items-center gap-2 rounded-2xl bg-emerald-500/12 border border-emerald-500/35 px-3.5 py-2.5 text-xs font-medium text-emerald-700 dark:text-emerald-200"
-                  >
-                    <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-500 dark:text-emerald-400" />
-                    <span>{successMsg}</span>
-                  </div>
-                )}
+              <div className="space-y-1">
+                <h2 className="font-display text-xl font-extrabold text-[var(--tc-text)]">
+                  {mode === 'register'
+                    ? t.registerTab
+                    : mode === 'phone-otp' && otpStep === 'name'
+                      ? copy.nameTitle
+                      : copy.title}
+                </h2>
+                <p className="text-xs text-[var(--tc-text-muted)] leading-relaxed">
+                  {mode === 'register'
+                    ? t.phoneHint
+                    : mode === 'phone-otp' && otpStep === 'name'
+                      ? copy.nameSubtitle
+                      : copy.subtitle}
+                </p>
+              </div>
 
+              {successMsg && (
+                <div
+                  role="status"
+                  className="flex items-center gap-2 rounded-2xl bg-emerald-500/12 border border-emerald-500/35 px-3.5 py-2.5 text-xs font-medium text-emerald-700 dark:text-emerald-200"
+                >
+                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-500 dark:text-emerald-400" />
+                  <span>{successMsg}</span>
+                </div>
+              )}
+
+              {mode === 'phone-otp' && otpStep === 'phone' && (
+                <form onSubmit={handleRequestPhoneCode} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--tc-text-muted)] mb-1.5">
+                      {t.phoneLabel}
+                    </label>
+                    <div className="relative">
+                      <Phone className="w-4 h-4 text-[var(--tc-text-subtle)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="tel"
+                        inputMode="tel"
+                        autoComplete="tel"
+                        required
+                        autoFocus
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        placeholder={t.phonePlaceholder}
+                        className="w-full min-h-[50px] pl-10 pr-4 rounded-2xl bg-[var(--tc-input)] border border-[var(--tc-border)] text-base font-medium text-[var(--tc-text)] placeholder:text-[var(--tc-text-subtle)] focus:outline-none focus:border-[var(--tc-accent-cyan)] focus:ring-2 focus:ring-[var(--tc-accent-cyan-soft)] transition-colors"
+                      />
+                    </div>
+                  </div>
+
+                  {errorMsg && (
+                    <div
+                      ref={errorAlertRef}
+                      role="alert"
+                      className="rounded-2xl bg-red-500/12 border border-red-500/35 px-3.5 py-2.5 text-xs font-medium text-red-700 dark:text-red-200 space-y-2"
+                    >
+                      <p>{errorMsg}</p>
+                      {smsNotConfigured && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMode('password');
+                            setErrorMsg('');
+                            setSmsNotConfigured(false);
+                          }}
+                          className="text-xs font-bold underline underline-offset-2 text-[var(--tc-accent-cyan)] cursor-pointer"
+                        >
+                          {copy.usePasswordFallback}
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full min-h-[50px] rounded-2xl tc-gradient-bg tc-shadow-glow tc-press disabled:opacity-60 text-white text-sm font-bold whitespace-nowrap cursor-pointer"
+                  >
+                    {loading ? '...' : copy.sendCode}
+                  </button>
+                </form>
+              )}
+
+              {mode === 'phone-otp' && otpStep === 'code' && (
+                <form onSubmit={handleVerifyPhoneCode} className="space-y-4">
+                  <div className="flex items-center justify-between gap-2 rounded-2xl bg-[var(--tc-input)] border border-[var(--tc-border)] px-3.5 py-2.5">
+                    <div className="min-w-0">
+                      <div className="text-[11px] text-[var(--tc-text-subtle)]">{copy.codeHint}</div>
+                      <div className="text-sm font-bold font-mono-tabular text-[var(--tc-text)] truncate">
+                        {phone}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOtpStep('phone');
+                        setOtpCode('');
+                        setOtpDevCode('');
+                        setErrorMsg('');
+                      }}
+                      className="text-xs font-semibold text-[var(--tc-accent-cyan)] hover:opacity-80 shrink-0 cursor-pointer"
+                    >
+                      {copy.changePhone}
+                    </button>
+                  </div>
+
+                  {otpDevCode && (
+                    <div className="rounded-2xl tc-gradient-soft border border-[var(--tc-border-strong)] px-3.5 py-2.5 text-xs text-[var(--tc-text)] flex items-center justify-between gap-2">
+                      <span>{copy.devCodeLabel}</span>
+                      <span className="font-mono-tabular font-extrabold tracking-widest text-sm text-[var(--tc-accent-cyan)]">
+                        {otpDevCode}
+                      </span>
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--tc-text-muted)] mb-1.5">
+                      {copy.codeLabel}
+                    </label>
+                    <div className="relative">
+                      <MessageSquareCode className="w-4 h-4 text-[var(--tc-text-subtle)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        maxLength={6}
+                        required
+                        autoFocus
+                        value={otpCode}
+                        onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        placeholder="000000"
+                        className="w-full min-h-[50px] pl-10 pr-4 rounded-2xl bg-[var(--tc-input)] border border-[var(--tc-border)] text-lg font-bold font-mono-tabular tracking-[0.28em] text-[var(--tc-text)] placeholder:text-[var(--tc-text-subtle)] focus:outline-none focus:border-[var(--tc-accent-cyan)] focus:ring-2 focus:ring-[var(--tc-accent-cyan-soft)] transition-colors"
+                      />
+                    </div>
+                  </div>
+
+                  {errorMsg && (
+                    <div
+                      ref={errorAlertRef}
+                      role="alert"
+                      className="rounded-2xl bg-red-500/12 border border-red-500/35 px-3.5 py-2.5 text-xs font-medium text-red-700 dark:text-red-200"
+                    >
+                      {errorMsg}
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full min-h-[50px] rounded-2xl tc-gradient-bg tc-shadow-glow tc-press disabled:opacity-60 text-white text-sm font-bold whitespace-nowrap cursor-pointer"
+                  >
+                    {loading ? '...' : copy.verifyLogin}
+                  </button>
+
+                  <div className="text-center">
+                    <button
+                      type="button"
+                      disabled={otpCooldownSec > 0 || loading}
+                      onClick={() => void handleRequestPhoneCode()}
+                      className="text-xs font-semibold text-[var(--tc-accent-cyan)] disabled:text-[var(--tc-text-subtle)] cursor-pointer disabled:cursor-default"
+                    >
+                      {otpCooldownSec > 0
+                        ? `${copy.resendIn} ${otpCooldownSec}${t.secondsShort}`
+                        : copy.resendCode}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {mode === 'phone-otp' && otpStep === 'name' && (
+                <form onSubmit={handleCompletePhoneSignup} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--tc-text-muted)] mb-1.5">
+                      {t.displayNameLabel}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      autoFocus
+                      maxLength={60}
+                      value={displayName}
+                      onChange={(e) => setDisplayName(e.target.value)}
+                      placeholder={t.displayNamePlaceholder}
+                      className="w-full min-h-[50px] px-4 rounded-2xl bg-[var(--tc-input)] border border-[var(--tc-border)] text-sm text-[var(--tc-text)] placeholder:text-[var(--tc-text-subtle)] focus:outline-none focus:border-[var(--tc-accent-cyan)] focus:ring-2 focus:ring-[var(--tc-accent-cyan-soft)] transition-colors"
+                    />
+                  </div>
+
+                  <div className="flex items-start gap-2.5 rounded-2xl bg-[var(--tc-surface-2)]/55 border border-[var(--tc-border)] p-3 text-xs text-[var(--tc-text-muted)] leading-relaxed">
+                    <input
+                      id="tc-offer-otp"
+                      type="checkbox"
+                      checked={acceptedOffer}
+                      onChange={(e) => {
+                        setAcceptedOffer(e.target.checked);
+                        if (e.target.checked && errorMsg === t.errors.OFFER_REQUIRED) {
+                          setErrorMsg('');
+                        }
+                      }}
+                      className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[var(--tc-accent-cyan)] cursor-pointer"
+                    />
+                    <div className="min-w-0">
+                      <label htmlFor="tc-offer-otp" className="cursor-pointer select-none">
+                        {lang === 'tj'
+                          ? 'Ман бо '
+                          : lang === 'en'
+                            ? 'I accept the '
+                            : lang === 'zh'
+                              ? '我同意'
+                              : 'Я принимаю '}
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setLegalModalTab('offer')}
+                        className="font-semibold text-[var(--tc-accent-cyan)] underline underline-offset-2 hover:opacity-80 cursor-pointer"
+                      >
+                        {t.offerLink}
+                      </button>
+                      <span>{lang === 'zh' ? '、' : ', '}</span>
+                      <button
+                        type="button"
+                        onClick={() => setLegalModalTab('terms')}
+                        className="font-semibold text-[var(--tc-accent-cyan)] underline underline-offset-2 hover:opacity-80 cursor-pointer"
+                      >
+                        {t.termsOfServiceLink}
+                      </button>
+                      <span>
+                        {lang === 'tj'
+                          ? ' ва '
+                          : lang === 'en'
+                            ? ' and '
+                            : lang === 'zh'
+                              ? '及'
+                              : ' и '}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setLegalModalTab('privacy')}
+                        className="font-semibold text-[var(--tc-accent-cyan)] underline underline-offset-2 hover:opacity-80 cursor-pointer"
+                      >
+                        {t.privacyPolicyLink}
+                      </button>
+                      {lang === 'tj' ? ' розиам.' : lang === 'zh' ? '。' : '.'}
+                    </div>
+                  </div>
+
+                  {errorMsg && (
+                    <div
+                      ref={errorAlertRef}
+                      role="alert"
+                      className="rounded-2xl bg-red-500/12 border border-red-500/35 px-3.5 py-2.5 text-xs font-medium text-red-700 dark:text-red-200"
+                    >
+                      {errorMsg}
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full min-h-[50px] rounded-2xl tc-gradient-bg tc-shadow-glow tc-press disabled:opacity-60 text-white text-sm font-bold whitespace-nowrap cursor-pointer"
+                  >
+                    {loading ? '...' : copy.startChat}
+                  </button>
+                </form>
+              )}
+
+              {mode === 'password' && (
                 <form onSubmit={handleSubmit} className="space-y-4">
                   <div>
                     <label className="block text-xs font-semibold text-[var(--tc-text-muted)] mb-1.5">
-                      {mode === 'login' ? t.loginIdentifierLabel : t.usernameLabel}
+                      {t.phoneLabel}
                     </label>
                     <div className="relative">
-                      <User className="w-4 h-4 text-[var(--tc-text-subtle)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <Phone className="w-4 h-4 text-[var(--tc-text-subtle)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
-                        type="text"
-                        autoComplete="username"
-                        autoCapitalize="none"
-                        autoCorrect="off"
-                        spellCheck={false}
+                        type="tel"
+                        inputMode="tel"
+                        autoComplete="tel"
                         required
-                        value={username}
-                        onChange={(e) => setUsername(e.target.value)}
-                        placeholder={mode === 'login' ? t.loginIdentifierPlaceholder : t.usernamePlaceholder}
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        placeholder={t.phonePlaceholder}
                         className="w-full min-h-[48px] pl-10 pr-4 rounded-2xl bg-[var(--tc-input)] border border-[var(--tc-border)] text-sm text-[var(--tc-text)] placeholder:text-[var(--tc-text-subtle)] focus:outline-none focus:border-[var(--tc-accent-cyan)] focus:ring-2 focus:ring-[var(--tc-accent-cyan-soft)] transition-colors"
                       />
                     </div>
-                    {mode === 'register' && (
-                      <p className="mt-1.5 text-[11px] text-[var(--tc-text-subtle)] leading-relaxed">
-                        {t.errors.INVALID_USERNAME}
-                      </p>
-                    )}
                   </div>
-
-                  {mode === 'register' && (
-                    <>
-                      <div>
-                        <label className="block text-xs font-semibold text-[var(--tc-text-muted)] mb-1.5">
-                          {t.phoneLabel}
-                        </label>
-                        <div className="relative">
-                          <Phone className="w-4 h-4 text-[var(--tc-text-subtle)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                          <input
-                            type="tel"
-                            autoComplete="tel"
-                            required
-                            value={phone}
-                            onChange={(e) => setPhone(e.target.value)}
-                            placeholder={t.phonePlaceholder}
-                            className="w-full min-h-[48px] pl-10 pr-4 rounded-2xl bg-[var(--tc-input)] border border-[var(--tc-border)] text-sm text-[var(--tc-text)] placeholder:text-[var(--tc-text-subtle)] focus:outline-none focus:border-[var(--tc-accent-cyan)] focus:ring-2 focus:ring-[var(--tc-accent-cyan-soft)] transition-colors"
-                          />
-                        </div>
-                        <p className="mt-1.5 text-[11px] text-[var(--tc-text-subtle)] leading-relaxed">{t.phoneHint}</p>
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-semibold text-[var(--tc-text-muted)] mb-1.5">
-                          {t.secondaryPhoneLabel}
-                        </label>
-                        <div className="relative">
-                          <Phone className="w-4 h-4 text-[var(--tc-text-subtle)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                          <input
-                            type="tel"
-                            autoComplete="tel"
-                            value={secondaryPhone}
-                            onChange={(e) => setSecondaryPhone(e.target.value)}
-                            placeholder={t.secondaryPhonePlaceholder}
-                            className="w-full min-h-[48px] pl-10 pr-4 rounded-2xl bg-[var(--tc-input)] border border-[var(--tc-border)] text-sm text-[var(--tc-text)] placeholder:text-[var(--tc-text-subtle)] focus:outline-none focus:border-[var(--tc-accent-cyan)] focus:ring-2 focus:ring-[var(--tc-accent-cyan-soft)] transition-colors"
-                          />
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-semibold text-[var(--tc-text-muted)] mb-1.5">
-                          {t.displayNameLabel}
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          value={displayName}
-                          onChange={(e) => setDisplayName(e.target.value)}
-                          placeholder={t.displayNamePlaceholder}
-                          className="w-full min-h-[48px] px-4 rounded-2xl bg-[var(--tc-input)] border border-[var(--tc-border)] text-sm text-[var(--tc-text)] placeholder:text-[var(--tc-text-subtle)] focus:outline-none focus:border-[var(--tc-accent-cyan)] focus:ring-2 focus:ring-[var(--tc-accent-cyan-soft)] transition-colors"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-semibold text-[var(--tc-text-muted)] mb-1.5">
-                          {t.bioLabel}
-                        </label>
-                        <input
-                          type="text"
-                          value={bio}
-                          onChange={(e) => setBio(e.target.value)}
-                          placeholder={t.bioPlaceholder}
-                          className="w-full min-h-[48px] px-4 rounded-2xl bg-[var(--tc-input)] border border-[var(--tc-border)] text-sm text-[var(--tc-text)] placeholder:text-[var(--tc-text-subtle)] focus:outline-none focus:border-[var(--tc-accent-cyan)] focus:ring-2 focus:ring-[var(--tc-accent-cyan-soft)] transition-colors"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-semibold text-[var(--tc-text-muted)] mb-1.5">
-                          {t.birthdayLabel}
-                        </label>
-                        <input
-                          type="date"
-                          min="1900-01-01"
-                          max={new Date().toISOString().slice(0, 10)}
-                          value={birthday}
-                          onChange={(e) => setBirthday(e.target.value)}
-                          className="w-full min-h-[48px] px-4 rounded-2xl bg-[var(--tc-input)] border border-[var(--tc-border)] text-sm text-[var(--tc-text)] focus:outline-none focus:border-[var(--tc-accent-cyan)] focus:ring-2 focus:ring-[var(--tc-accent-cyan-soft)] transition-colors"
-                        />
-                      </div>
-                    </>
-                  )}
 
                   <div>
                     <label className="block text-xs font-semibold text-[var(--tc-text-muted)] mb-1.5">
@@ -536,7 +915,7 @@ export function AuthScreen({ lang, onChangeLang, t, onAuthenticated }: AuthScree
                       <Lock className="w-4 h-4 text-[var(--tc-text-subtle)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
                         type={showPassword ? 'text' : 'password'}
-                        autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                        autoComplete="current-password"
                         required
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
@@ -553,17 +932,15 @@ export function AuthScreen({ lang, onChangeLang, t, onAuthenticated }: AuthScree
                       </button>
                     </div>
 
-                    {mode === 'login' && (
-                      <div className="mt-1.5 flex justify-end">
-                        <button
-                          type="button"
-                          onClick={openResetFlow}
-                          className="min-h-[40px] px-1 text-xs font-semibold text-[var(--tc-accent-cyan)] hover:opacity-80 transition-opacity cursor-pointer whitespace-nowrap"
-                        >
-                          {t.forgotPasswordLink}
-                        </button>
-                      </div>
-                    )}
+                    <div className="mt-1.5 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={openResetFlow}
+                        className="min-h-[40px] px-1 text-xs font-semibold text-[var(--tc-accent-cyan)] hover:opacity-80 transition-opacity cursor-pointer whitespace-nowrap"
+                      >
+                        {t.forgotPasswordLink}
+                      </button>
+                    </div>
                   </div>
 
                   {errorMsg && (
@@ -581,15 +958,170 @@ export function AuthScreen({ lang, onChangeLang, t, onAuthenticated }: AuthScree
                     disabled={loading}
                     className="w-full min-h-[48px] rounded-2xl tc-gradient-bg tc-shadow-glow tc-press disabled:opacity-60 text-white text-sm font-bold whitespace-nowrap cursor-pointer"
                   >
-                    {loading ? '...' : mode === 'login' ? t.loginButton : t.registerButton}
+                    {loading ? '...' : t.loginButton}
                   </button>
                 </form>
+              )}
 
-                <p className="mt-5 text-xs text-[var(--tc-text-muted)] leading-relaxed text-center">
-                  {t.authTip}
-                </p>
-              </div>
-            </>
+              {mode === 'register' && (
+                <form onSubmit={handleRegisterSubmit} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--tc-text-muted)] mb-1.5">
+                      {t.phoneLabel}
+                    </label>
+                    <div className="relative">
+                      <Phone className="w-4 h-4 text-[var(--tc-text-subtle)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="tel"
+                        inputMode="tel"
+                        autoComplete="tel"
+                        required
+                        autoFocus
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        placeholder={t.phonePlaceholder}
+                        className="w-full min-h-[48px] pl-10 pr-4 rounded-2xl bg-[var(--tc-input)] border border-[var(--tc-border)] text-sm text-[var(--tc-text)] placeholder:text-[var(--tc-text-subtle)] focus:outline-none focus:border-[var(--tc-accent-cyan)] focus:ring-2 focus:ring-[var(--tc-accent-cyan-soft)] transition-colors"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--tc-text-muted)] mb-1.5">
+                      {t.displayNameLabel}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={60}
+                      value={displayName}
+                      onChange={(e) => setDisplayName(e.target.value)}
+                      placeholder={t.displayNamePlaceholder}
+                      className="w-full min-h-[48px] px-4 rounded-2xl bg-[var(--tc-input)] border border-[var(--tc-border)] text-sm text-[var(--tc-text)] placeholder:text-[var(--tc-text-subtle)] focus:outline-none focus:border-[var(--tc-accent-cyan)] focus:ring-2 focus:ring-[var(--tc-accent-cyan-soft)] transition-colors"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--tc-text-muted)] mb-1.5">
+                      {t.passwordLabel}
+                    </label>
+                    <div className="relative">
+                      <Lock className="w-4 h-4 text-[var(--tc-text-subtle)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        required
+                        minLength={6}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder={t.passwordPlaceholder}
+                        className="w-full min-h-[48px] pl-10 pr-12 rounded-2xl bg-[var(--tc-input)] border border-[var(--tc-border)] text-sm text-[var(--tc-text)] placeholder:text-[var(--tc-text-subtle)] focus:outline-none focus:border-[var(--tc-accent-cyan)] focus:ring-2 focus:ring-[var(--tc-accent-cyan-soft)] transition-colors"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center text-[var(--tc-text-muted)] hover:text-[var(--tc-text)] cursor-pointer tc-press"
+                        aria-label="Toggle password visibility"
+                      >
+                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex items-start gap-2.5 rounded-2xl bg-[var(--tc-surface-2)]/55 border border-[var(--tc-border)] p-3 text-xs text-[var(--tc-text-muted)] leading-relaxed">
+                    <input
+                      id="tc-offer-register"
+                      type="checkbox"
+                      checked={acceptedOffer}
+                      onChange={(e) => {
+                        setAcceptedOffer(e.target.checked);
+                        if (e.target.checked && errorMsg === t.errors.OFFER_REQUIRED) {
+                          setErrorMsg('');
+                        }
+                      }}
+                      className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[var(--tc-accent-cyan)] cursor-pointer"
+                    />
+                    <div className="min-w-0">
+                      <label htmlFor="tc-offer-register" className="cursor-pointer select-none">
+                        {lang === 'tj'
+                          ? 'Ман бо '
+                          : lang === 'en'
+                            ? 'I accept the '
+                            : lang === 'zh'
+                              ? '我同意'
+                              : 'Я принимаю '}
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setLegalModalTab('offer')}
+                        className="font-semibold text-[var(--tc-accent-cyan)] underline underline-offset-2 hover:opacity-80 cursor-pointer"
+                      >
+                        {t.offerLink}
+                      </button>
+                      <span>{lang === 'zh' ? '、' : ', '}</span>
+                      <button
+                        type="button"
+                        onClick={() => setLegalModalTab('terms')}
+                        className="font-semibold text-[var(--tc-accent-cyan)] underline underline-offset-2 hover:opacity-80 cursor-pointer"
+                      >
+                        {t.termsOfServiceLink}
+                      </button>
+                      <span>
+                        {lang === 'tj'
+                          ? ' ва '
+                          : lang === 'en'
+                            ? ' and '
+                            : lang === 'zh'
+                              ? '及'
+                              : ' и '}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setLegalModalTab('privacy')}
+                        className="font-semibold text-[var(--tc-accent-cyan)] underline underline-offset-2 hover:opacity-80 cursor-pointer"
+                      >
+                        {t.privacyPolicyLink}
+                      </button>
+                      {lang === 'tj' ? ' розиам.' : lang === 'zh' ? '。' : '.'}
+                    </div>
+                  </div>
+
+                  {errorMsg && (
+                    <div
+                      ref={errorAlertRef}
+                      role="alert"
+                      className="rounded-2xl bg-red-500/12 border border-red-500/35 px-3.5 py-2.5 text-xs font-medium text-red-700 dark:text-red-200"
+                    >
+                      {errorMsg}
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full min-h-[48px] rounded-2xl tc-gradient-bg tc-shadow-glow tc-press disabled:opacity-60 text-white text-sm font-bold whitespace-nowrap cursor-pointer"
+                  >
+                    {loading ? '...' : t.registerButton}
+                  </button>
+                </form>
+              )}
+
+              {mode !== 'register' && (
+                <div className="pt-2 border-t border-[var(--tc-border)] text-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode((prev) => (prev === 'phone-otp' ? 'password' : 'phone-otp'));
+                      setOtpStep('phone');
+                      setErrorMsg('');
+                      setSuccessMsg('');
+                    }}
+                    className="min-h-[38px] px-2 text-xs font-semibold text-[var(--tc-text-muted)] hover:text-[var(--tc-accent-cyan)] transition-colors cursor-pointer"
+                  >
+                    {mode === 'phone-otp' ? copy.usePasswordFallback : copy.usePhoneOtp}
+                  </button>
+                </div>
+              )}
+            </div>
           ) : (
             /* Password Recovery Flow (Steps 1-3) */
             <div key={`reset-${resetStep}`} className="space-y-4 tc-screen-enter">
@@ -807,18 +1339,19 @@ export function AuthScreen({ lang, onChangeLang, t, onAuthenticated }: AuthScree
               )}
             </div>
           )}
-          </div>
-
           {!isStandalone && (
-            <button
-              type="button"
-              onClick={() => void handleDownloadAppClick()}
-              className="mt-3 w-full max-w-md lg:max-w-none mx-auto min-h-[44px] px-4 rounded-2xl bg-[var(--tc-surface)] border border-[var(--tc-border)] hover:border-[var(--tc-accent-cyan)] text-xs font-bold text-[var(--tc-accent-cyan)] flex items-center justify-center gap-2 cursor-pointer tc-press tc-shadow-card"
-            >
-              <Download className="w-4 h-4 shrink-0" />
-              <span>{t.installAppButton}</span>
-            </button>
+            <div className="pt-4 mt-4 border-t border-[var(--tc-border)]">
+              <button
+                type="button"
+                onClick={() => void handleDownloadAppClick()}
+                className="w-full min-h-[44px] rounded-2xl bg-[var(--tc-surface-2)] border border-[var(--tc-border)] hover:border-[var(--tc-accent-cyan)] text-xs font-bold text-[var(--tc-accent-cyan)] flex items-center justify-center gap-2 cursor-pointer tc-press"
+              >
+                <Download className="w-4 h-4 shrink-0" />
+                <span>{t.installAppButton}</span>
+              </button>
+            </div>
           )}
+          </div>
         </div>
       </div>
 
@@ -838,6 +1371,14 @@ export function AuthScreen({ lang, onChangeLang, t, onAuthenticated }: AuthScree
             className="text-[var(--tc-text-muted)] hover:text-[var(--tc-accent-cyan)] underline-offset-2 hover:underline cursor-pointer"
           >
             {t.termsOfServiceLink}
+          </button>
+          <span className="text-[var(--tc-text-subtle)]">·</span>
+          <button
+            type="button"
+            onClick={() => setLegalModalTab('offer')}
+            className="text-[var(--tc-text-muted)] hover:text-[var(--tc-accent-cyan)] underline-offset-2 hover:underline cursor-pointer"
+          >
+            {t.offerLink}
           </button>
           <span className="text-[var(--tc-text-subtle)]">·</span>
           <button
@@ -867,6 +1408,7 @@ export function AuthScreen({ lang, onChangeLang, t, onAuthenticated }: AuthScree
           onClose={() => setLegalModalTab(null)}
         />
       )}
+
       <InstallAppModal
         open={installModalOpen}
         onClose={() => setInstallModalOpen(false)}

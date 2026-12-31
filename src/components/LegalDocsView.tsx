@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   Copy,
+  FileCheck,
   FileText,
   Lock,
   ShieldCheck,
@@ -24,7 +25,9 @@ import { clearSavedPin } from './PinLockModal';
 import { TajChatLogo } from './TajChatLogo';
 import { clearSavedPasskey } from '../utils/webauthn';
 
-export type LegalDocTab = 'privacy' | 'terms' | 'delete-account';
+export type LegalDocTab = 'privacy' | 'terms' | 'offer' | 'delete-account';
+
+const OFFER_VERSION = '2026-12-31';
 
 interface LegalDocsViewProps {
   mode: 'page' | 'modal';
@@ -49,47 +52,62 @@ function getPrivacyContent(lang: Language, supportEmail: string): {
 } {
   if (lang === 'en') {
     return {
-      title: 'Taj Chat Privacy Policy (Republic of Tajikistan)',
-      updated: 'Effective Date: December 7, 2026',
+      title: 'Taj Chat Privacy Policy (RT & International Standards)',
+      updated: 'Effective Date: December 31, 2026',
       sections: [
         {
           heading: '1. General Provisions & Legal Basis',
           body: [
-            'This Privacy Policy governs the processing and protection of personal data of Taj Chat users in accordance with the Constitution of the Republic of Tajikistan (Article 23 on secrecy of correspondence and communications), the Law of the Republic of Tajikistan "On Personal Data Protection", the Law of the Republic of Tajikistan "On Information", and the Law of the Republic of Tajikistan "On Information Protection".',
-            'By registering an account and using Taj Chat, you provide free, informed consent to the processing of your personal data strictly for the purposes of messaging, voice/video calls, and account security.',
+            'This Privacy Policy governs the collection, storage, processing, and protection of personal data of Taj Chat users in accordance with the Constitution of the Republic of Tajikistan (Article 23 on secrecy of correspondence and communications), the Law of the Republic of Tajikistan "On Personal Data Protection", the Law "On Information", the Law "On Information Protection", and the Law "On Electronic Documents".',
+            'We also apply recognized international data protection principles (including GDPR and CCPA standards): lawfulness, transparency, purpose limitation, data minimization, accuracy, storage limitation, and integrity/confidentiality.',
+            'By registering an account and accepting the Public Offer, you give free, specific, and informed consent to the processing of your personal data strictly to provide messaging, voice/video calls, optional AI features, and account security.',
           ],
         },
         {
-          heading: '2. Personal Data We Process',
+          heading: '2. Personal Data We Process & No Data Sale',
           body: [
-            'Account data: username, display name, optional bio, avatar, and normalized phone number used for authentication, password recovery, and phone-number contact discovery (only when enabled in privacy settings).',
-            'Communications & media: text messages, replies, reactions, voice messages, circular video notes, custom stickers, polls, scheduled messages, files, and geolocation pins delivered exclusively to participants of your chosen chats.',
-            'Technical & session metadata: active device session labels, masked IP hints, timestamps of last activity (for session security management), language/appearance settings, feedback submissions, and Web Push tokens upon your explicit permission.',
+            'Account data: username, display name, optional bio, avatar, normalized phone number (for authentication, password recovery, and phone search only when permitted in privacy settings), and the timestamp and version of your accepted Public Offer.',
+            'Communications & media: text messages, replies, reactions, voice messages, circular video notes, custom stickers, polls, scheduled messages, files, and location pins delivered exclusively to participants of your chosen chats.',
+            'Technical & security metadata: active device session labels, masked IP hints, timestamps of last activity (for session security control), language/theme preferences, support feedback, and Web Push tokens upon explicit permission.',
+            'Taj Chat NEVER sells, rents, or trades your personal data or messages to advertisers or data brokers, and does not embed third-party behavioral advertising trackers.',
           ],
         },
         {
           heading: '3. Secrecy of Correspondence & Device Permissions',
           body: [
-            'Secrecy of private correspondence, voice and video calls is protected in accordance with Article 23 of the Constitution of the Republic of Tajikistan.',
+            'Secrecy of private correspondence, audio and video calls is protected under Article 23 of the Constitution of the Republic of Tajikistan.',
             'Camera & Microphone: accessed strictly during active audio/video calls, voice or video note recording, or media/sticker capture.',
-            'Location: accessed only when you explicitly choose to share a location pin in a chat.',
-            'Biometrics / Passkeys: verified locally on your device via WebAuthn/Passkey APIs; raw biometric templates are never sent to Taj Chat servers.',
+            'Location: accessed only when you explicitly choose to share a location pin inside a chat.',
+            'Biometrics / Passkeys: verified locally on your device via WebAuthn/Passkey APIs; raw biometric templates never leave your device or reach Taj Chat servers.',
           ],
         },
         {
-          heading: '4. Protection, Optional Cloud Sync & AI Summary',
+          heading: '4. AI Assistant ("Помощник") & Optional Cloud Sync',
           body: [
-            'Taj Chat applies transport encryption (HTTPS/WSS), cryptographic password hashing, rate limiting, and active session controls allowing you to terminate other sessions at any time.',
-            'Optional AI Conversation Summary processes only the recent or unread messages you explicitly choose to summarize. Optional Google Cloud Sync activates only when you sign in to sync your UI preferences.',
-            'Disclosure of data to third parties is not permitted except as directly required to deliver communications or upon lawful request of authorized state bodies of the Republic of Tajikistan in the manner prescribed by law.',
+            'When you explicitly send a prompt to the built-in AI Assistant ("Помощник", powered by Gemini) or request an optional AI Conversation Summary or translation, only the text of that request (and recent context from that assistant chat or selected summary window) is securely transmitted over HTTPS to generate the response.',
+            'Do not submit passwords, payment card numbers, government ID numbers, or highly sensitive secrets to the AI Assistant. Optional Google Cloud Sync activates only when you sign in to sync your interface preferences.',
+            'Any cross-border data processing required to operate cloud messaging, push notifications, or AI responses is protected by transport encryption (TLS/HTTPS) and contractual confidentiality safeguards.',
           ],
         },
         {
-          heading: '5. Data Subject Rights & Deletion (RT Law)',
+          heading: '5. Security Safeguards & Breach Response',
           body: [
-            'Under the Law of the Republic of Tajikistan "On Personal Data Protection", you have the right to access your data, rectify inaccuracies, restrict contact search visibility, configure disappearing message timers, withdraw consent, and demand deletion.',
-            'You can permanently delete your account and personal data at any time in Profile → Legal & Account Deletion or via /delete-account.',
-            `Privacy & Data Protection Contact: ${supportEmail}`,
+            'Taj Chat protects data with HTTPS/WSS transport encryption, scrypt cryptographic password hashing, strict security headers, server-side secret isolation, request rate limiting, Origin verification for cookie-authenticated changes, restricted access to system files, and user-controlled active session management.',
+            'In the event of a confirmed security incident affecting personal data, Taj Chat will take immediate containment measures and notify affected users and competent authorities where required by applicable law.',
+          ],
+        },
+        {
+          heading: '6. Children’s Privacy',
+          body: [
+            'Taj Chat is not intended for children under the age of 13 (or under the minimum age of digital consent in your country without parental or legal guardian permission). We do not knowingly collect data from children without guardian consent. Parents or guardians may contact us to request prompt removal of a minor’s account and data.',
+          ],
+        },
+        {
+          heading: '7. Your Rights, Retention & Account Deletion',
+          body: [
+            'Under the Law of the Republic of Tajikistan "On Personal Data Protection" and international standards (GDPR/CCPA), you have the right to access your data, rectify inaccuracies, export/copy your chats, restrict phone-number discovery, enable disappearing messages, withdraw consent, object to optional processing, and request erasure ("right to be forgotten").',
+            'Data is retained only while your account remains active or as required by law for security logs. You can permanently delete your account and personal data at any time in Profile → Legal & Account Deletion or via /delete-account.',
+            `Data Protection & Privacy Contact: ${supportEmail}`,
           ],
         },
       ],
@@ -97,43 +115,57 @@ function getPrivacyContent(lang: Language, supportEmail: string): {
   }
   if (lang === 'tj') {
     return {
-      title: 'Сиёсати махфияти Taj Chat (Ҷумҳурии Тоҷикистон)',
-      updated: 'Санаи эътибор: 7 декабри 2026',
+      title: 'Сиёсати махфияти Taj Chat (ҶТ ва стандартҳои байналмилалӣ)',
+      updated: 'Санаи эътибор: 31 декабри 2026',
       sections: [
         {
           heading: '1. Муқаррароти умумӣ ва асоси қонунӣ',
           body: [
-            'Сиёсати махфияти мазкур тартиби коркард ва ҳифзи маълумоти шахсии корбарони Taj Chat-ро мутобиқи Конститутсияи Ҷумҳурии Тоҷикистон (моддаи 23 дар бораи махфияти муросилот ва гуфтугӯҳо), Қонуни Ҷумҳурии Тоҷикистон «Дар бораи ҳифзи маълумоти шахсӣ», Қонуни Ҷумҳурии Тоҷикистон «Дар бораи иттилоот» ва Қонуни Ҷумҳурии Тоҷикистон «Дар бораи ҳифзи иттилоот» танзим мекунад.',
-            'Бо бақайдгирӣ ва истифодаи барнома шумо розигии огоҳонаи худро барои коркарди маълумоти шахсӣ танҳо бо мақсади пешниҳоди хизматрасонии муошират ва амнияти ҳисоб медиҳед.',
+            'Сиёсати махфияти мазкур тартиби ҷамъоварӣ, нигоҳдорӣ, коркард ва ҳифзи маълумоти шахсии корбарони Taj Chat-ро мутобиқи Конститутсияи Ҷумҳурии Тоҷикистон (моддаи 23 дар бораи махфияти муросилот ва гуфтугӯҳо), Қонуни ҶТ «Дар бораи ҳифзи маълумоти шахсӣ», Қонуни ҶТ «Дар бораи иттилоот», Қонуни ҶТ «Дар бораи ҳифзи иттилоот» ва Қонуни ҶТ «Дар бораи ҳуҷҷати электронӣ» танзим мекунад.',
+            'Инчунин принсипҳои байналмилалии ҳифзи маълумот (аз ҷумла GDPR ва CCPA) татбиқ мегарданд: қонуният, шаффофият, маҳдуд кардани ҳадаф, ҳадди ақали маълумот, дақиқӣ ва амнияти баланд.',
+            'Бо бақайдгирӣ ва қабули офертаи оммавӣ шумо розигии озоду огоҳонаи худро барои коркарди маълумоти шахсӣ танҳо бо мақсади пешниҳоди муошират, зангҳо, хизматрасониҳои ихтиёрии Ёрдамчии ИИ ва амнияти ҳисоб медиҳед.',
           ],
         },
         {
-          heading: '2. Кадом маълумот коркард мешавад',
+          heading: '2. Маълумоти коркардшаванда ва манъи фурӯши маълумот',
           body: [
-            'Маълумоти ҳисоб: номи корбар, номи намоишӣ, био, аватар ва рақами телефон барои воридшавӣ, барқароркунии рамз ва ҷустуҷӯи тамосҳо (танҳо бо иҷозати шумо дар танзимоти махфият).',
-            'Муошират ва медиа: паёмҳои матнӣ, паёмҳои овозӣ, видео-кружочекҳо, стикерҳои шахсӣ, аксҳо, файлҳо, пурсишҳо ва маконҳо танҳо барои расонидан ба иштирокчиёни суҳбат.',
-            'Маълумоти техникӣ ва сессияҳо: номи дастгоҳ ва қисми суроғаи IP барои идоракунии сессияҳои фаъол, муроҷиатҳо ба дастгирӣ, танзимоти забон ва нишонаҳои Web Push бо розигии шумо.',
+            'Маълумоти ҳисоб: номи корбар, номи намоишӣ, био, аватар, рақами телефон барои воридшавӣ ва ҷустуҷӯи тамосҳо (танҳо бо иҷозати шумо), инчунин сана ва версияи қабули офертаи оммавӣ.',
+            'Муошират ва медиа: паёмҳои матнӣ, овозӣ, видео-кружочекҳо, стикерҳо, аксҳо, файлҳо, пурсишҳо ва маконҳо танҳо барои расонидан ба иштирокчиёни суҳбат.',
+            'Маълумоти техникӣ ва сессияҳо: номи дастгоҳ ва қисми суроғаи IP барои назорати сессияҳои фаъол, муроҷиатҳо ба дастгирӣ, танзимоти забон ва нишонаҳои Web Push бо розигии шумо.',
+            'Taj Chat ҳеҷ гоҳ маълумоти шахсии шуморо ба рекламадиҳандагон ё шахсони сеюм намефурӯшад ва трекерҳои рекламавиро истифода намебарад.',
           ],
         },
         {
           heading: '3. Махфияти муросилот ва иҷозатҳои дастгоҳ',
           body: [
-            'Махфияти муросилоти шахсӣ, зангҳои овозӣ ва видеоӣ тибқи моддаи 23 Конститутсияи Ҷумҳурии Тоҷикистон ҳифз карда мешавад.',
-            'Камера ва микрофон: танҳо ҳангоми зангҳо, сабти паёмҳои овозӣ/видеоӣ ё сохтани стикер истифода мешаванд.',
-            'Макон ва биометрия: макон танҳо бо ирсоли бевоситаи шумо дастрас мегардад; биометрия (Passkey) танҳо дар дастгоҳи шумо коркард шуда, ба сервер фиристода намешавад.',
+            'Махфияти муросилоти шахсӣ, зангҳои овозӣ ва видеоӣ тибқи моддаи 23 Конститутсияи Ҷумҳурии Тоҷикистон ҳифз мешавад.',
+            'Камера ва микрофон: танҳо ҳангоми зангҳо, сабти паёмҳои овозӣ/видеоӣ ё сохтани стикер. Макон танҳо бо ирсоли бевоситаи шумо дастрас мегардад. Биометрия (Passkey) танҳо дар дастгоҳи шумо тасдиқ шуда, ба сервер фиристода намешавад.',
           ],
         },
         {
-          heading: '4. Ҳифзи маълумот ва пешниҳод ба мақомоти ваколатдор',
+          heading: '4. Ёрдамчии ИИ («Помощник») ва интиқоли фаромарзӣ',
           body: [
-            'Барои ҳифзи маълумот рамзгузории интиқол (HTTPS/WSS), хэшкунии рамзҳо ва имконияти қатъи дигар сессияҳои фаъол дар танзимот истифода мешавад.',
-            'Пешниҳоди маълумот ба шахсони сеюм манъ аст, ба истиснои ҳолатҳое, ки бевосита қонунгузории Ҷумҳурии Тоҷикистон бо тартиби муқаррарнамудаи қонун пешбинӣ намудааст.',
+            'Ҳангоми муроҷиати мустақими шумо ба Ёрдамчии ИИ («Помощник», бар асоси Gemini) ё истифодаи функсияи ихтиёрии хулосабарорӣ (AI Summary), танҳо матни дархости шумо ва контексти ҳамон суҳбат тавассути пайвасти рамзгузоришудаи HTTPS барои таҳияи ҷавоб коркард мешавад.',
+            'Лутфан ба Ёрдамчии ИИ паролҳо, рақами кортҳои бонкӣ ё ҳуҷҷатҳои махфиро нафиристед. Ҳар гуна коркарди фаромарзии техникӣ бо рамзгузории TLS/HTTPS ва меъёрҳои махфият ҳифз карда мешавад.',
           ],
         },
         {
-          heading: '5. Ҳуқуқҳои субъекти маълумот ва нест кардани ҳисоб',
+          heading: '5. Амният ва вокуниш ба ҳодисаҳо',
           body: [
-            'Мутобиқи Қонуни ҶТ «Дар бораи ҳифзи маълумоти шахсӣ», шумо ҳуқуқ доред маълумоти худро бинед, ислоҳ кунед, худнестшавии паёмҳоро фаъол созед ва ҳисоби худро тавассути Профил ё /delete-account пурра нест намоед.',
+            'Барои ҳифзи сайт ва маълумот рамзгузории HTTPS/WSS, хэшкунии рамзҳо (scrypt), сарлавҳаҳои амниятии браузер, маҳдудкунии шумораи дархостҳо, санҷиши пайдоиши дархостҳо (CSRF), бастани дастрасӣ ба файлҳои хидматӣ ва идоракунии сессияҳои фаъол татбиқ карда мешаванд.',
+            'Дар сурати ошкор шудани ҳодисаи амниятӣ, мо фавран чораҳои бартарафсозиро меандешем ва тибқи қонунгузорӣ корбарон ва мақомоти ваколатдорро огоҳ мекунем.',
+          ],
+        },
+        {
+          heading: '6. Ҳифзи махфияти кӯдакон',
+          body: [
+            'Хизматрасонӣ барои кӯдакони то 13-сола (ё синни ҳадди ақали розигии рақамӣ дар кишвари шумо) бе иҷозати падару модар ё намояндаи қонунӣ пешбинӣ нашудааст. Волидон метавонанд барои нест кардани ҳисоби ноболиғ ба почтаи дастгирӣ муроҷиат кунанд.',
+          ],
+        },
+        {
+          heading: '7. Ҳуқуқҳои шумо ва нест кардани ҳисоб',
+          body: [
+            'Мутобиқи Қонуни ҶТ «Дар бораи ҳифзи маълумоти шахсӣ» ва стандартҳои байналмилалӣ, шумо ҳуқуқ доред маълумоти худро бинед, ислоҳ намоед, суҳбатҳоро содир кунед, ҷустуҷӯи телефонро маҳдуд созед, худнестшавии паёмҳоро фаъол кунед, розигиро бозхонед ва ҳисобро тавассути Профил ё /delete-account пурра нест кунед.',
             `Суроғаи тамос оид ба маълумоти шахсӣ: ${supportEmail}`,
           ],
         },
@@ -142,35 +174,48 @@ function getPrivacyContent(lang: Language, supportEmail: string): {
   }
   if (lang === 'zh') {
     return {
-      title: 'Taj Chat 隐私政策（塔吉克斯坦共和国法律）',
-      updated: '生效日期：2026年12月7日',
+      title: 'Taj Chat 隐私政策（塔吉克斯坦法律及国际标准）',
+      updated: '生效日期：2026年12月31日',
       sections: [
         {
           heading: '1. 总则与法律依据',
           body: [
-            '本隐私政策依据《塔吉克斯坦共和国宪法》（第23条关于通信秘密的规定）、《塔吉克斯坦共和国个人数据保护法》、《塔吉克斯坦共和国信息法》及《信息保护法》制定。',
-            '注册并使用 Taj Chat 即表示您知情并同意我们仅为提供即时通讯、音视频通话及账号安全保障之目的处理您的个人数据。',
+            '本隐私政策依据《塔吉克斯坦共和国宪法》（第23条通信秘密）、《个人数据保护法》、《信息法》、《信息保护法》及《电子文件法》制定，并遵循国际通用数据保护原则（包括 GDPR/CCPA 的合法性、最小必要、目的限制、透明与安全原则）。',
+            '注册账户并勾选同意公开要约即表示您知情并自愿同意我们仅为提供即时通讯、音视频通话、可选 AI 助手服务及账号安全之目的处理您的个人数据。',
           ],
         },
         {
-          heading: '2. 收集的信息范围',
+          heading: '2. 信息收集与禁止出售数据承诺',
           body: [
-            '账号信息：用户名、昵称、简介、头像及手机号，用于登录验证、找回密码和手机号查找（仅在您开启隐私权限时生效）。',
-            '通信内容：文字消息、语音消息、圆形视频消息、自定义贴纸、图片、文件、位置和投票，仅向指定会话成员投递。',
-            '会话与技术信息：活跃设备名称与脱敏 IP 提示（用于设备会话管理）、语言与主题偏好、意见反馈记录及您授权开启的推送令牌。',
+            '账号信息：用户名、昵称、简介、头像、手机号（用于登录与授权搜索）以及您确认同意公开要约的时间和版本号。',
+            '通信与技术信息：文字/语音/圆形视频消息、文件、贴纸、位置与投票（仅向会话成员投递），以及用于会话安全管理的设备名称、脱敏 IP、语言设置和推送令牌。',
+            'Taj Chat 绝不向广告商或数据经纪商出售、出租或交易您的个人数据，也不集成第三方广告追踪器。',
           ],
         },
         {
           heading: '3. 通信秘密与设备权限',
           body: [
-            '您的通信与通话秘密受《塔吉克斯坦共和国宪法》第23条保护。相机和麦克风仅在通话、录制语音/视频消息或制作贴纸时调用；位置仅在您主动发送时获取；生物识别通过本地 WebAuthn 验证，不上传原始生物特征。',
+            '您的通信与通话秘密受《塔吉克斯坦共和国宪法》第23条保护。相机和麦克风仅在通话、录制语音/视频或制作贴纸时调用；位置仅在您主动发送时获取；生物识别通过本地 WebAuthn 验证，不上传服务器。',
           ],
         },
         {
-          heading: '4. 数据安全与注销权利',
+          heading: '4. AI 助手（“Помощник”）与跨境传输保护',
           body: [
-            '我们采用传输加密（HTTPS/WSS）、密码哈希与活跃会话管理机制。除塔吉克斯坦共和国法律明确规定的法定情形外，不会向第三方披露用户数据。',
-            '根据《个人数据保护法》，您可随时查阅、更正个人数据，或在「个人中心」及 /delete-account 页面永久注销账号。',
+            '当您主动向内置 AI 助手（基于 Gemini）提问或使用 AI 摘要/翻译功能时，仅您提交的文本及对应上下文会通过加密 HTTPS 连接传输以生成回复。请勿向 AI 助手提交密码、银行卡号或敏感证件信息。',
+            '所有与云服务、消息推送或 AI 响应相关的必要数据传输均受 TLS/HTTPS 加密及保密条款保护。',
+          ],
+        },
+        {
+          heading: '5. 安全措施与未成年人保护',
+          body: [
+            '我们采用 HTTPS/WSS 加密、scrypt 密码哈希、浏览器安全响应头、请求频率限制、CSRF 来源校验、敏感路径屏蔽和活跃会话控制保护系统安全。如发生影响个人数据的安全事件，我们将及时处置并依法通知受影响用户。',
+            '本服务不面向未获监护人同意的 13 岁以下儿童（或当地法定数字同意年龄以下未成年人）。监护人可联系客服申请删除未成年人账户。',
+          ],
+        },
+        {
+          heading: '6. 用户权利与注销删除',
+          body: [
+            '依据塔吉克斯坦《个人数据保护法》及国际标准，您享有查阅、更正、导出聊天记录、限制手机号查找、开启阅后即焚、撤回同意及永久注销账号的权利。您可随时通过「个人中心」或 /delete-account 永久删除账号与个人数据。',
             `隐私与数据保护联系邮箱：${supportEmail}`,
           ],
         },
@@ -178,46 +223,62 @@ function getPrivacyContent(lang: Language, supportEmail: string): {
     };
   }
   return {
-    title: 'Политика конфиденциальности Taj Chat (Законодательство Республики Таджикистан)',
-    updated: 'Дата вступления в силу: 7 декабря 2026 г.',
+    title: 'Политика конфиденциальности Taj Chat (законы РТ и международные стандарты)',
+    updated: 'Дата вступления в силу: 31 декабря 2026 г.',
     sections: [
       {
         heading: '1. Общие положения и правовая основа',
         body: [
-          'Настоящая Политика конфиденциальности регулирует порядок сбора, хранения, обработки и защиты персональных данных пользователей мессенджера Taj Chat в соответствии с Конституцией Республики Таджикистан (ст. 23 о тайне переписки и телефонных переговоров), Законом Республики Таджикистан «О защите персональных данных», Законом Республики Таджикистан «Об информации» и Законом Республики Таджикистан «О защите информации».',
-          'Регистрируясь и используя Taj Chat, пользователь даёт свободное и осознанное согласие на обработку своих персональных данных исключительно для предоставления функционала обмена сообщениями, звонков и обеспечения безопасности учётной записи.',
+          'Настоящая Политика конфиденциальности регулирует порядок сбора, хранения, обработки и защиты персональных данных пользователей мессенджера Taj Chat в соответствии с Конституцией Республики Таджикистан (ст. 23 о тайне переписки и телефонных переговоров), Законом РТ «О защите персональных данных», Законом РТ «Об информации», Законом РТ «О защите информации» и Законом РТ «Об электронном документе».',
+          'Политика также учитывает международные принципы защиты персональных данных (включая принципы GDPR и CCPA): законность, прозрачность, ограничение целей обработки, минимизация собираемых данных, точность, ограничение сроков хранения и конфиденциальность.',
+          'Регистрируясь и принимая Публичную оферту, пользователь даёт свободное, конкретное и осознанное согласие на обработку своих персональных данных исключительно для работы мессенджера, звонков, ИИ-функций по запросу и обеспечения безопасности аккаунта.',
         ],
       },
       {
-        heading: '2. Состав обрабатываемых данных',
+        heading: '2. Состав обрабатываемых данных и запрет продажи данных',
         body: [
-          'Данные аккаунта: имя пользователя (логин), отображаемое имя, описание профиля, аватар и номер телефона — используются для аутентификации, восстановления пароля и поиска контактов (только при включённом разрешении в настройках приватности).',
-          'Переписка и медиаконтент: текстовые сообщения, голосовые сообщения, видеосообщения («кружочки»), пользовательские стикеры, опросы, отложенные сообщения, фотографии, документы и геопозиция — обрабатываются исключительно для доставки участникам выбранных чатов.',
-          'Технические и сессионные данные: сведения об активных устройствах (наименование браузера/устройства, маскированный IP-адрес и время активности для контроля сессий), обращения в службу поддержки и отзывы, настройки интерфейса и токены Web Push-уведомлений при вашем явном согласии.',
+          'Данные аккаунта: имя пользователя (логин), отображаемое имя, описание профиля, аватар, номер телефона (для входа, восстановления пароля и поиска контактов только при включённом разрешении в настройках приватности), а также дата, время и версия принятой Публичной оферты.',
+          'Переписка и медиаконтент: текстовые и голосовые сообщения, видеосообщения («кружочки»), стикеры, опросы, отложенные сообщения, фотографии, файлы и геопозиция — обрабатываются исключительно для доставки участникам выбранных чатов.',
+          'Технические и сессионные данные: сведения об активных устройствах (название браузера/устройства, маскированный IP-адрес и время активности для защиты сессий), обращения в поддержку и отзывы, настройки языка/темы и токены Web Push при вашем явном согласии.',
+          'Taj Chat НИКОГДА не продаёт, не сдаёт в аренду и не передаёт персональные данные или переписку рекламным сетям и брокерам данных, а также не использует сторонние рекламные трекеры.',
         ],
       },
       {
         heading: '3. Тайна переписки и разрешения устройства',
         body: [
-          'Тайна личной переписки, аудио- и видеозвонков пользователей гарантируется и охраняется в соответствии со статьёй 23 Конституции Республики Таджикистан.',
-          'Камера и микрофон задействуются только во время совершения/приёма звонков, записи голосовых и видеосообщений («кружочков») либо при создании стикеров.',
-          'Геопозиция запрашивается исключительно по вашему прямому нажатию кнопки отправки местоположения.',
+          'Тайна личной переписки, аудио- и видеозвонков пользователей гарантируется и охраняется статьёй 23 Конституции Республики Таджикистан.',
+          'Камера и микрофон задействуются только во время звонков, записи голосовых/видеосообщений или создания стикеров.',
+          'Геопозиция запрашивается исключительно при вашем прямом нажатии кнопки отправки местоположения.',
           'Биометрия (Passkey / Face ID / отпечаток пальца) проверяется локально средствами устройства через WebAuthn и никогда не передаётся на сервер.',
         ],
       },
       {
-        heading: '4. Защита, хранение и передача данных',
+        heading: '4. ИИ-помощник («Помощник») и трансграничная защита',
         body: [
-          'Для защиты данных применяются шифрование передачи (HTTPS/WSS), криптографическое хэширование паролей, ограничения частоты запросов и управление активными сессиями (вы можете завершить любую или все остальные сессии в настройках).',
-          'Дополнительная функция ИИ-пересказа (AI Summary) обрабатывает только явно выбранные вами фрагменты последних или непрочитанных сообщений. Облачная синхронизация настроек включается только при самостоятельном входе пользователя.',
-          'Передача персональных данных третьим лицам не допускается, за исключением случаев и порядка, прямо установленных законодательством Республики Таджикистан по законному запросу уполномоченных государственных органов.',
+          'При вашем явном обращении к встроенному ИИ-агенту «Помощник» (на базе Gemini) либо при запуске ИИ-пересказа/перевода по зашифрованному каналу HTTPS передаётся только текст вашего запроса и необходимый контекст этого обращения для формирования ответа.',
+          'Не отправляйте ИИ-помощнику пароли, номера банковских карт, паспортные данные и иные строго конфиденциальные сведения. Облачная синхронизация настроек включается только при самостоятельном входе пользователя.',
+          'Любая техническая трансграничная обработка данных, необходимая для доставки уведомлений, работы облачной инфраструктуры или ИИ-ответов, осуществляется с применением шифрования TLS/HTTPS и договорных мер конфиденциальности.',
         ],
       },
       {
-        heading: '5. Права субъекта персональных данных и удаление аккаунта',
+        heading: '5. Защита данных и реагирование на инциденты',
         body: [
-          'В соответствии с Законом Республики Таджикистан «О защите персональных данных» вы имеете право на доступ к своим данным, их уточнение и изменение, ограничение поиска по номеру телефона, настройку автоудаления сообщений, отзыв согласия и полное удаление данных.',
-          'Вы можете в любой момент навсегда удалить свой аккаунт и связанные данные в разделе Профиль → Правовая информация или на странице /delete-account.',
+          'Для защиты сайта и данных применяются: шифрование передачи (HTTPS/WSS), криптографическое хэширование паролей (scrypt), защитные заголовки браузера, серверная изоляция ключей, ограничения частоты запросов, проверка источника для защищённых cookie-операций (CSRF), блокировка доступа к служебным файлам и управление активными сессиями.',
+          'При выявлении подтверждённого инцидента безопасности мы незамедлительно принимаем меры по его устранению и уведомляем затронутых пользователей и уполномоченные органы в случаях, предусмотренных применимым законодательством.',
+        ],
+      },
+      {
+        heading: '6. Защита конфиденциальности детей',
+        body: [
+          'Сервис не предназначен для детей младше 13 лет (или минимального возраста цифрового согласия в стране проживания) без согласия родителей или законных представителей. Мы не собираем сознательно данные несовершеннолетних без разрешения опекунов; родители могут обратиться в поддержку для незамедлительного удаления аккаунта ребёнка.',
+        ],
+      },
+      {
+        heading: '7. Права пользователя, сроки хранения и удаление аккаунта',
+        body: [
+          'В соответствии с Законом РТ «О защите персональных данных» и международными стандартами (GDPR/CCPA) вы имеете право на доступ к своим данным, их уточнение, экспорт переписки, ограничение поиска по номеру телефона, настройку автоудаления сообщений, отзыв согласия и полное удаление данных («право на забвение»).',
+          'Данные хранятся только пока активен ваш аккаунт или в течение срока, необходимого для безопасности и требований закона. Вы можете навсегда удалить свой аккаунт и персональные данные в разделе Профиль → Правовая информация или на странице /delete-account.',
+          'Передача данных государственным органам возможна исключительно по законному и мотивированному запросу в порядке, установленном законодательством Республики Таджикистан.',
           `Контакты по вопросам защиты персональных данных и конфиденциальности: ${supportEmail}`,
         ],
       },
@@ -232,35 +293,44 @@ function getTermsContent(lang: Language, supportEmail: string): {
 } {
   if (lang === 'en') {
     return {
-      title: 'Taj Chat Terms of Service (Republic of Tajikistan)',
-      updated: 'Effective Date: December 7, 2026',
+      title: 'Taj Chat Terms of Service (RT & Global Store Rules)',
+      updated: 'Effective Date: December 31, 2026',
       sections: [
         {
           heading: '1. General Provisions & Governing Law',
           body: [
-            'These Terms of Service constitute a user agreement governed by the Civil Code of the Republic of Tajikistan, the Law of the Republic of Tajikistan "On Information", the Law "On Telecommunications", and other applicable legislation of the Republic of Tajikistan.',
-            'By creating an account, you confirm that you have legal capacity under the laws of the Republic of Tajikistan (or act with the consent of parents or legal guardians where required).',
+            'These Terms of Service constitute a binding user agreement governed by the Civil Code of the Republic of Tajikistan, the Law "On Information", the Law "On Telecommunications", the Law "On Electronic Documents", and other applicable legislation of the Republic of Tajikistan.',
+            'By creating an account, you confirm that you have legal capacity under applicable law (or act with the consent of parents or legal guardians where required).',
           ],
         },
         {
-          heading: '2. Account Security & Acceptable Use',
+          heading: '2. Zero-Tolerance Policy, Child Safety & Acceptable Use',
           body: [
+            'In compliance with the laws of the Republic of Tajikistan and international app store standards (Google Play & Apple App Store UGC policies), Taj Chat enforces ZERO TOLERANCE for objectionable content, abusive behavior, and Child Sexual Abuse Material (CSAM) or child exploitation of any kind.',
+            'Spam, automated abuse, fraud, phishing, malware, threats, harassment, defamation, extremism, incitement of hatred or violence, illegal goods, copyright infringement, and distribution of legally prohibited materials are strictly prohibited.',
             'You are responsible for safeguarding your password, PIN, biometric device access, and active sessions (unrecognized sessions can be terminated in Settings), as well as for all content you publish or transmit.',
-            'Users must comply with the legislation of the Republic of Tajikistan. Spam, automated abuse, fraud, malware, threats, defamation, extremism, incitement of hatred, copyright infringement, and distribution of legally prohibited materials are strictly prohibited.',
           ],
         },
         {
-          heading: '3. Groups, Channels, Blocking & Moderation',
+          heading: '3. Groups, Channels, Blocking, Reporting & Moderation',
           body: [
-            'Group and channel creators/administrators manage participant permissions, posting rules, and community moderation. You may block unwanted contacts and archive chats at any time.',
-            'Taj Chat reserves the right to restrict or suspend accounts that violate security rules or the legislation of the Republic of Tajikistan.',
+            'Group and channel creators/administrators manage participant permissions, posting rules, and community moderation. You may block unwanted contacts, mute or archive chats, and report violations via our support email.',
+            'Taj Chat reserves the right to remove offending content and restrict, suspend, or permanently terminate accounts that violate these Terms, security rules, child safety standards, or the legislation of the Republic of Tajikistan.',
           ],
         },
         {
-          heading: '4. Dispute Resolution & Support',
+          heading: '4. AI Assistant Disclaimer & Limitation of Liability',
           body: [
-            'All disputes arising from the use of Taj Chat are subject to pre-trial settlement by sending a claim to the support address. If unresolved, disputes shall be settled by the competent courts of the Republic of Tajikistan in accordance with Tajik law.',
-            `Support & Legal Inquiries: ${supportEmail}`,
+            'Replies from the built-in AI Assistant ("Помощник") and AI summaries are generated automatically for informational purposes only and do not constitute legal, medical, financial, or official advice. Always verify important information independently.',
+            'The service is provided "as is" and "as available". To the extent permitted by applicable law, Taj Chat is not liable for indirect losses, third-party telecom outages, or user-generated content.',
+          ],
+        },
+        {
+          heading: '5. Intellectual Property, Disputes & Support',
+          body: [
+            'Rights to the Taj Chat software, design, and brand belong to its copyright holder. Authors retain ownership of their own messages and custom stickers, granting Taj Chat only the limited technical license required to deliver and display them inside chosen chats.',
+            'Disputes are subject to pre-trial settlement by sending a claim to the support email. If unresolved, disputes shall be settled by the competent courts of the Republic of Tajikistan under Tajik law.',
+            `Support, Abuse Reports & Legal Inquiries: ${supportEmail}`,
           ],
         },
       ],
@@ -268,35 +338,44 @@ function getTermsContent(lang: Language, supportEmail: string): {
   }
   if (lang === 'tj') {
     return {
-      title: 'Шартҳои истифодаи Taj Chat (Қонунгузории Ҷумҳурии Тоҷикистон)',
-      updated: 'Санаи эътибор: 7 декабри 2026',
+      title: 'Шартҳои истифодаи Taj Chat (Қонунгузории ҶТ ва талаботи ҷаҳонӣ)',
+      updated: 'Санаи эътибор: 31 декабри 2026',
       sections: [
         {
           heading: '1. Муқаррароти умумӣ ва қонуни татбиқшаванда',
           body: [
-            'Шартҳои мазкур созишномаи корбарӣ буда, тибқи Кодекси граждании Ҷумҳурии Тоҷикистон, Қонуни Ҷумҳурии Тоҷикистон «Дар бораи иттилоот», Қонуни Ҷумҳурии Тоҷикистон «Дар бораи алоқаи барқӣ» ва дигар санадҳои меъёрии ҳуқуқии Ҷумҳурии Тоҷикистон танзим карда мешаванд.',
-            'Бо бақайдгирӣ шумо тасдиқ мекунед, ки тибқи қонунгузории Ҷумҳурии Тоҷикистон қобилияти пурраи амал доред (ё бо розигии падару модар / намояндагони қонунӣ амал мекунед).',
+            'Шартҳои мазкур созишномаи корбарӣ буда, тибқи Кодекси граждании Ҷумҳурии Тоҷикистон, Қонуни ҶТ «Дар бораи иттилоот», Қонуни ҶТ «Дар бораи алоқаи барқӣ», Қонуни ҶТ «Дар бораи ҳуҷҷати электронӣ» ва дигар санадҳои меъёрии ҳуқуқии ҶТ танзим карда мешаванд.',
+            'Бо бақайдгирӣ шумо тасдиқ мекунед, ки тибқи қонунгузории ҶТ қобилияти амал доред (ё бо розигии падару модар / намояндагони қонунӣ амал мекунед).',
           ],
         },
         {
-          heading: '2. Амнияти ҳисоб ва қоидаҳои истифода',
+          heading: '2. Таҳаммулнопазирии сифр, амнияти кӯдакон ва қоидаҳои истифода',
           body: [
-            'Корбар барои нигоҳдории амни рамз, PIN-код, дастрасии дастгоҳ, назорати сессияҳои фаъол дар танзимот ва муҳтавои ирсолшаванда масъул аст.',
-            'Риояи қонунгузории Ҷумҳурии Тоҷикистон ҳатмист. Паҳн кардани спам, қаллобӣ, файлҳои зараровар, таҳдиду туҳмат, даъват ба ифротгароӣ, вайронкунии ҳуқуқи муаллиф ва муҳтавои бо қонун манъшуда қатъиян манъ аст.',
+            'Мутобиқи қонунгузории ҶТ ва стандартҳои байналмилалии Google Play / App Store, дар Taj Chat нисбати муҳтавои ғайриқонунӣ, озору азият ва ҳама гуна маводи истисмор ё зӯроварии кӯдакон (CSAM) сиёсати таҳаммулнопазирии сифр амал мекунад.',
+            'Паҳн кардани спам, қаллобӣ, фишинг, файлҳои зараровар, таҳдиду туҳмат, даъват ба ифротгароӣ ва зӯроварӣ, вайронкунии ҳуқуқи муаллиф ва муҳтавои бо қонун манъшуда қатъиян манъ аст.',
+            'Корбар барои нигоҳдории амни рамз, PIN-код, дастрасии дастгоҳ, назорати сессияҳои фаъол ва муҳтавои ирсолшаванда масъул аст.',
           ],
         },
         {
-          heading: '3. Гурӯҳҳо, каналҳо ва маҳдудкунӣ',
+          heading: '3. Гурӯҳҳо, каналҳо, шикоят ва маҳдудкунӣ',
           body: [
-            'Созандагон ва маъмурони гурӯҳу каналҳо ҳуқуқи иштирокчиёнро идора мекунанд. Корбар метавонад тамосҳои номатлубро ба рӯйхати сиёҳ ворид кунад ё суҳбатҳоро бойгонӣ намояд.',
-            'Маъмурияти хизматрасонӣ ҳуқуқ дорад дастрасии ҳисобҳоеро, ки талаботи амният ё қонунгузории Ҷумҳурии Тоҷикистонро вайрон мекунанд, маҳдуд созад.',
+            'Созандагон ва маъмурони гурӯҳу каналҳо ҳуқуқи иштирокчиёнро идора мекунанд. Корбар метавонад тамосҳои номатлубро ба рӯйхати сиёҳ ворид кунад, суҳбатҳоро бойгонӣ намояд ва оид ба вайронкуниҳо ба почтаи дастгирӣ хабар диҳад.',
+            'Маъмурияти хизматрасонӣ ҳуқуқ дорад муҳтавои вайронкунандаро нест кунад ва дастрасии ҳисобҳоеро, ки талаботи амният, ҳифзи кӯдакон ё қонунгузории ҶТ-ро вайрон мекунанд, маҳдуд ё қатъ намояд.',
           ],
         },
         {
-          heading: '4. Ҳалли баҳсҳо ва тамос',
+          heading: '4. Огоҳинома оид ба Ёрдамчии ИИ ва масъулият',
           body: [
-            'Ҳама гуна баҳсҳо пеш аз муроҷиат ба суд бо роҳи музокира ва ирсоли муроҷиат ба почтаи дастгирӣ баррасӣ гардида, дар сурати ҳал нашудан дар судҳои Ҷумҳурии Тоҷикистон тибқи қонунгузории амалкунанда баррасӣ мешаванд.',
-            `Почтаи дастгирӣ ва муроҷиатҳо: ${supportEmail}`,
+            'Ҷавобҳои Ёрдамчии ИИ («Помощник») ва хулосаҳои ИИ ба таври худкор танҳо бо мақсади маълумотӣ таҳия шуда, маслиҳати расмии ҳуқуқӣ, тиббӣ ё молиявӣ намебошанд.',
+            'Хизматрасонӣ дар ҳолати «чун ҳаст» пешниҳод мешавад; Taj Chat барои халалҳои шабакаҳои берунаи алоқа ва амалҳои корбарон дар доираи иҷозатдодаи қонун масъул нест.',
+          ],
+        },
+        {
+          heading: '5. Ҳалли баҳсҳо ва тамос',
+          body: [
+            'Ҳуқуқи барнома ва тарҳи Taj Chat ба соҳибҳуқуқ тааллуқ дорад; ҳуқуқи паёмҳо ва стикерҳои шахсӣ дар ихтиёри муаллифонашон боқӣ мемонад.',
+            'Ҳама гуна баҳсҳо пеш аз муроҷиат ба суд бо роҳи ирсоли муроҷиат ба почтаи дастгирӣ баррасӣ гардида, дар сурати ҳал нашудан дар судҳои Ҷумҳурии Тоҷикистон баррасӣ мешаванд.',
+            `Почтаи дастгирӣ ва шикоятҳо: ${supportEmail}`,
           ],
         },
       ],
@@ -304,64 +383,253 @@ function getTermsContent(lang: Language, supportEmail: string): {
   }
   if (lang === 'zh') {
     return {
-      title: 'Taj Chat 服务条款（塔吉克斯坦共和国法律）',
-      updated: '生效日期：2026年12月7日',
+      title: 'Taj Chat 服务条款（塔吉克斯坦法律及应用商店合规）',
+      updated: '生效日期：2026年12月31日',
       sections: [
         {
           heading: '1. 总则与适用法律',
           body: [
-            '本服务条款受《塔吉克斯坦共和国民法典》、《塔吉克斯坦共和国信息法》、《电信法》及其他现行塔吉克斯坦共和国法律法规管辖。',
-            '注册账户即表示您确认根据塔吉克斯坦法律具备相应民事行为能力（或在法定监护人同意下使用）。',
+            '本服务条款受《塔吉克斯坦共和国民法典》、《信息法》、《电信法》、《电子文件法》及其他现行塔吉克斯坦共和国法律法规管辖。',
+            '注册账户即表示您确认具备相应民事行为能力（或在法定监护人同意下使用）。',
           ],
         },
         {
-          heading: '2. 账号安全与使用规范',
+          heading: '2. 零容忍政策、儿童安全与使用规范',
           body: [
-            '您需妥善保管密码、PIN 码、登录设备及活跃会话（可在设置中随时终止异常会话），并对您发送和发布的内容承担责任。',
-            '禁止发送垃圾信息、欺诈内容、恶意程序、侵权作品或任何违反塔吉克斯坦共和国法律的非法信息。',
+            '依据塔吉克斯坦法律及 Google Play / Apple App Store 用户内容（UGC）合规要求，Taj Chat 对违法违规内容、骚扰滥用以及任何形式的儿童性剥削和虐待内容（CSAM）实行零容忍政策。',
+            '禁止发送垃圾信息、欺诈、钓鱼、恶意程序、威胁、极端主义言论、侵权作品或任何违法内容。请妥善保管密码、PIN 码、登录设备及活跃会话。',
           ],
         },
         {
-          heading: '3. 争议解决与联系支持',
+          heading: '3. 拉黑、举报、AI 提示与争议解决',
           body: [
-            '因使用本服务产生的争议应先通过客服邮箱协商解决；协商不成的，提交塔吉克斯坦共和国有管辖权的法院依法处理。',
-            `支持与法律事务联系邮箱：${supportEmail}`,
+            '您可随时拉黑不良联系人、归档会话或通过客服邮箱举报违规行为。我们有权删除违规内容并限制或封禁违规账号。',
+            'AI 助手（“Помощник”）与摘要结果仅供参考，不构成法律、医疗或财务建议。本服务按“现状”提供，在法律允许范围内不对间接损失或外部通信故障承担责任。',
+            '争议应先通过客服邮箱协商解决；协商不成的，提交塔吉克斯坦共和国有管辖权的法院处理。',
+            `支持与举报联系邮箱：${supportEmail}`,
           ],
         },
       ],
     };
   }
   return {
-    title: 'Условия использования Taj Chat (Законодательство Республики Таджикистан)',
-    updated: 'Дата вступления в силу: 7 декабря 2026 г.',
+    title: 'Условия использования Taj Chat (законы РТ и международные правила)',
+    updated: 'Дата вступления в силу: 31 декабря 2026 г.',
     sections: [
       {
         heading: '1. Общие положения и применимое право',
         body: [
-          'Настоящие Условия использования являются пользовательским соглашением, регулируемым Гражданским кодексом Республики Таджикистан, Законом Республики Таджикистан «Об информации», Законом Республики Таджикистан «Об электрической связи» и иным действующим законодательством Республики Таджикистан.',
-          'Создавая учётную запись и используя Taj Chat, пользователь подтверждает свою дееспособность согласно законодательству Республики Таджикистан (либо наличие согласия родителей или законных представителей в установленных законом случаях).',
+          'Настоящие Условия использования являются пользовательским соглашением, регулируемым Гражданским кодексом Республики Таджикистан, Законом РТ «Об информации», Законом РТ «Об электрической связи», Законом РТ «Об электронном документе» и иным действующим законодательством Республики Таджикистан.',
+          'Создавая учётную запись и используя Taj Chat, пользователь подтверждает свою дееспособность (либо наличие согласия родителей или законных представителей в установленных законом случаях).',
         ],
       },
       {
-        heading: '2. Безопасность аккаунта и правила поведения',
+        heading: '2. Нулевая терпимость, защита детей и правила поведения',
         body: [
-          'Пользователь несёт ответственность за сохранность пароля, PIN-кода, биометрического доступа, контроль активных сессий в настройках профиля, а также за законность и содержание передаваемой информации.',
-          'Пользователи обязаны соблюдать законодательство Республики Таджикистан. Запрещаются спам, массовые несанкционированные рассылки, мошенничество, распространение вредоносного ПО, угроз, клеветы, материалов экстремистского характера, нарушение авторских прав и публикация информации, запрещённой законами Республики Таджикистан.',
+          'В соответствии с законодательством Республики Таджикистан и международными правилами платформ (Google Play / Apple App Store UGC Policy) в Taj Chat действует ПОЛИТИКА НУЛЕВОЙ ТЕРПИМОСТИ к оскорбительному и противоправному контенту, травле, а также к любым материалам сексуальной эксплуатации или жестокого обращения с детьми (CSAM).',
+          'Запрещаются спам, массовые рассылки, мошенничество, фишинг, вредоносное ПО, угрозы, клевета, экстремизм, разжигание вражды и насилия, нарушение авторских прав и публикация информации, запрещённой законами Республики Таджикистан.',
+          'Пользователь несёт ответственность за сохранность пароля, PIN-кода, биометрического доступа, контроль активных сессий в настройках профиля, а также за законность передаваемой информации.',
         ],
       },
       {
-        heading: '3. Группы, каналы, чёрный список и модерация',
+        heading: '3. Группы, каналы, блокировка, жалобы и модерация',
         body: [
-          'Создатели и администраторы групп и каналов управляют правами участников и порядком публикаций в своих сообществах. Каждый пользователь может заблокировать нежелательные контакты и архивировать чаты.',
-          'Администрация Taj Chat вправе ограничить доступ к учётной записи при выявлении нарушений правил безопасности или требований законодательства Республики Таджикистан.',
+          'Создатели и администраторы групп и каналов управляют правами участников и порядком публикаций. Каждый пользователь может заблокировать нежелательные контакты, архивировать чаты и направить жалобу на нарушение в службу поддержки.',
+          'Администрация Taj Chat вправе удалять запрещённые материалы и ограничивать или навсегда блокировать доступ к учётным записям при нарушении данных Условий, правил безопасности детей или законодательства Республики Таджикистан.',
         ],
       },
       {
-        heading: '4. Интеллектуальная собственность и разрешение споров',
+        heading: '4. Отказ от гарантий и ИИ-помощник',
         body: [
-          'Права на программное обеспечение и интерфейс Taj Chat принадлежат его правообладателю; права на собственные сообщения и пользовательские стикеры сохраняются за их авторами в пределах лицензии, необходимой для работы сервиса.',
-          'Все споры, возникающие при использовании сервиса, подлежат обязательному досудебному урегулированию путём направления обращения в службу поддержки, а при недостижении согласия разрешаются в судах Республики Таджикистан в соответствии с законодательством Республики Таджикистан.',
-          `Служба поддержки и юридические обращения: ${supportEmail}`,
+          'Ответы встроенного ИИ-агента «Помощник» и ИИ-пересказы формируются автоматически исключительно в справочно-информационных целях и не являются официальной юридической, медицинской или финансовой консультацией.',
+          'Сервис предоставляется по принципу «как есть» («as is»). В пределах, допускаемых применимым правом, администрация Taj Chat не несёт ответственности за сбои сторонних операторов связи, косвенные убытки и содержание пользовательских сообщений.',
+        ],
+      },
+      {
+        heading: '5. Интеллектуальная собственность и разрешение споров',
+        body: [
+          'Права на программное обеспечение, дизайн и бренд Taj Chat принадлежат его правообладателю; права на собственные сообщения и стикеры сохраняются за их авторами в пределах технической лицензии, необходимой для работы сервиса.',
+          'Все споры подлежат обязательному досудебному урегулированию путём направления претензии в службу поддержки, а при недостижении согласия разрешаются в компетентных судах Республики Таджикистан.',
+          `Служба поддержки, жалобы и юридические обращения: ${supportEmail}`,
+        ],
+      },
+    ],
+  };
+}
+
+function getOfferContent(lang: Language, supportEmail: string): {
+  title: string;
+  updated: string;
+  sections: DocSection[];
+} {
+  if (lang === 'en') {
+    return {
+      title: 'Taj Chat Public Offer Agreement',
+      updated: `Version ${OFFER_VERSION} · Effective December 31, 2026`,
+      sections: [
+        {
+          heading: '1. Status of Public Offer',
+          body: [
+            'This document is an official Public Offer under Articles 469 and 472 of the Civil Code of the Republic of Tajikistan (and equivalent international electronic-contract norms) addressed to any legally capable individual (hereinafter — the "User") to conclude a gratuitous user service agreement with the Taj Chat service operator (hereinafter — the "Operator").',
+          ],
+        },
+        {
+          heading: '2. Acceptance Procedure (Electronic Consent)',
+          body: [
+            'Full and unconditional acceptance of this Public Offer is performed electronically by checking the consent box and completing registration in Taj Chat (via phone/password or SMS verification code).',
+            'Upon registration, the server records the exact acceptance date/time and the Offer version identifier as electronic proof of agreement under the Law of the Republic of Tajikistan "On Electronic Documents". If you do not agree with any clause, do not complete registration or use the service.',
+          ],
+        },
+        {
+          heading: '3. Subject of the Agreement',
+          body: [
+            'The Operator grants the User free, non-exclusive access to the Taj Chat messaging platform: private chats, groups, channels, voice/video calls, media & sticker sharing, contact management, security controls, and the optional built-in AI Assistant ("Помощник").',
+            'Mobile data, internet connection, and any carrier fees are borne solely by the User. Additional paid features, if introduced in the future, will require separate explicit user consent.',
+          ],
+        },
+        {
+          heading: '4. Rights, Obligations & AI Disclaimer',
+          body: [
+            'The Operator undertakes to maintain service availability, safeguard personal data pursuant to the Privacy Policy, and provide account deletion tools (/delete-account).',
+            'The User undertakes to provide accurate registration data, keep credentials secure, comply with the Terms of Service and applicable laws of the Republic of Tajikistan, and respect zero-tolerance rules against illegal content and child exploitation.',
+            'Responses of the AI Assistant ("Помощник") are informational only and cannot replace qualified legal, medical, financial, or emergency advice.',
+          ],
+        },
+        {
+          heading: '5. Liability, Amendments, Termination & Jurisdiction',
+          body: [
+            'The service is provided "as is". The Operator is not liable for force majeure events, telecom/internet failures, unauthorized device access caused by user negligence, or actions of other users.',
+            'The Operator may update this Offer by publishing a new version inside Taj Chat. Continued use after notice constitutes acceptance of the updated version. The User may terminate this agreement at any time by permanently deleting their account in Profile or at /delete-account.',
+            'Pre-trial disputes are submitted to the support email below and reviewed within 30 calendar days. Unresolved disputes are governed by the laws of the Republic of Tajikistan and settled in its competent courts.',
+            `Operator Support & Legal Contact: ${supportEmail}`,
+          ],
+        },
+      ],
+    };
+  }
+  if (lang === 'tj') {
+    return {
+      title: 'Офертаи оммавии Taj Chat',
+      updated: `Версияи ${OFFER_VERSION} · Аз 31 декабри 2026`,
+      sections: [
+        {
+          heading: '1. Мақоми офертаи оммавӣ',
+          body: [
+            'Ҳуҷҷати мазкур пешниҳоди расмӣ (офертаи оммавӣ) тибқи моддаҳои 469 ва 472 Кодекси граждании Ҷумҳурии Тоҷикистон буда, барои бастани шартномаи ройгони истифодаи хизматрасонии Taj Chat ба ҳар шахси қобили амал (минбаъд — «Корбар») равона шудааст.',
+          ],
+        },
+        {
+          heading: '2. Тартиби қабули оферта (аксепти электронӣ)',
+          body: [
+            'Қабули пурра ва бечунучарои офертаи мазкур тавассути гузоштани аломати розигӣ (✓) ва анҷом додани бақайдгирӣ дар Taj Chat (бо телефон/рамз ё коди SMS) анҷом дода мешавад.',
+            'Сервер сана, вақт ва версияи офертаи қабулшударо тибқи Қонуни ҶТ «Дар бораи ҳуҷҷати электронӣ» ҳамчун тасдиқи электронӣ сабт мекунад. Дар сурати розӣ набудан ба шарте, бақайдгириро анҷом надиҳед.',
+          ],
+        },
+        {
+          heading: '3. Мавзӯи шартнома',
+          body: [
+            'Оператор ба Корбар дастрасии ройгони ғайриистисноиро ба имкониятҳои Taj Chat (суҳбатҳои шахсӣ, гурӯҳҳо, каналҳо, зангҳои овозӣ/видеоӣ, мубодилаи файл ва стикерҳо, танзимоти амният ва Ёрдамчии ИИ «Помощник») пешниҳод мекунад.',
+            'Ҳаққи интернет ва хизматрасониҳои оператори алоқа ба зиммаи Корбар аст. Дар сурати илова шудани хизматрасониҳои пулакӣ дар оянда, барои онҳо розигии алоҳидаи Корбар талаб карда мешавад.',
+          ],
+        },
+        {
+          heading: '4. Ҳуқуқ, уҳдадориҳо ва огоҳӣ оид ба ИИ',
+          body: [
+            'Оператор уҳдадор аст амнияти маълумотро мувофиқи Сиёсати махфият ҳифз кунад ва имконияти нест кардани ҳисобро (/delete-account) фароҳам созад.',
+            'Корбар уҳдадор аст Шартҳои истифода ва қонунгузории ҶТ-ро риоя намояд, паролу дастгоҳро эҳтиёт кунад ва қоидаи таҳаммулнопазирии сифрро нисбати муҳтавои манъшуда ва зӯроварии кӯдакон вайрон накунад.',
+            'Ҷавобҳои Ёрдамчии ИИ («Помощник») танҳо маълумотӣ буда, маслиҳати ҳуқуқӣ, тиббӣ ё молиявӣ ба ҳисоб намераванд.',
+          ],
+        },
+        {
+          heading: '5. Масъулият, тағйирот, қатъкунӣ ва ҳалли баҳсҳо',
+          body: [
+            'Хизматрасонӣ дар ҳолати «чун ҳаст» пешниҳод мешавад. Оператор барои ҳолатҳои форс-мажор, қатъи интернети операторҳои алоқа ва амалҳои шахсони сеюм масъул нест.',
+            'Корбар метавонад ҳар вақт шартномаро тавассути нест кардани ҳисоб дар Профил ё /delete-account қатъ намояд. Баҳсҳо пеш аз суд дар муҳлати то 30 рӯзи тақвимӣ тавассути почтаи дастгирӣ баррасӣ гардида, дар сурати ҳал нашудан дар судҳои Ҷумҳурии Тоҷикистон ҳал карда мешаванд.',
+            `Почтаи дастгирӣ ва муроҷиатҳои расмӣ: ${supportEmail}`,
+          ],
+        },
+      ],
+    };
+  }
+  if (lang === 'zh') {
+    return {
+      title: 'Taj Chat 公开要约协议',
+      updated: `版本 ${OFFER_VERSION} · 生效日期：2026年12月31日`,
+      sections: [
+        {
+          heading: '1. 公开要约效力',
+          body: [
+            '本文件依据《塔吉克斯坦共和国民法典》第469条及第472条（及通用电子合同规则）构成向所有具备民事行为能力的个人发出的正式公开要约，用于订立 Taj Chat 免费通讯服务协议。',
+          ],
+        },
+        {
+          heading: '2. 电子承诺（接受方式）',
+          body: [
+            '用户在注册时勾选同意框并完成注册（手机号/密码或短信验证码登录），即构成对本公开要约的完全且无条件接受。依据塔吉克斯坦《电子文件法》，系统将在服务器记录您的同意时间与要约版本号作为电子凭证。',
+          ],
+        },
+        {
+          heading: '3. 服务范围与用户义务',
+          body: [
+            '运营方免费向用户提供 Taj Chat 即时通讯、群组/频道、音视频通话、文件与贴纸发送、安全会话管理及可选 AI 助手（“Помощник”）功能。网络流量费由用户自行承担；如未来推出付费服务，将另行征求明确同意。',
+            '用户应遵守服务条款及塔吉克斯坦共和国法律，妥善保管账号凭据。AI 助手回复仅供参考，不构成专业法律、医疗或财务建议。',
+          ],
+        },
+        {
+          heading: '4. 责任限制、协议变更与争议解决',
+          body: [
+            '服务按“现状”提供，运营方不对不可抗力、外部通信中断或用户自身保管不善造成的损失承担责任。用户可随时通过「个人中心」或 /delete-account 永久注销账号并终止本协议。',
+            '争议应先通过客服邮箱提出并在 30 个日历日内协商解决；协商不成的，由塔吉克斯坦共和国有管辖权的法院依塔吉克斯坦法律裁决。',
+            `运营支持与法律联系邮箱：${supportEmail}`,
+          ],
+        },
+      ],
+    };
+  }
+  return {
+    title: 'Публичная оферта Taj Chat',
+    updated: `Редакция ${OFFER_VERSION} · от 31 декабря 2026 г.`,
+    sections: [
+      {
+        heading: '1. Общие положения и статус оферты',
+        body: [
+          'Настоящий документ является официальным предложением (публичной офертой) в соответствии со статьями 469 и 472 Гражданского кодекса Республики Таджикистан (а также общепринятыми нормами об электронных договорах) о заключении безвозмездного пользовательского соглашения на использование мессенджера Taj Chat с любым дееспособным физическим лицом (далее — «Пользователь»).',
+        ],
+      },
+      {
+        heading: '2. Акцепт оферты (электронное согласие)',
+        body: [
+          'Полным и безоговорочным акцептом (принятием) настоящей Публичной оферты является проставление отметки согласия (галочки) и завершение регистрации в Taj Chat (стандартная регистрация или регистрация по SMS-коду).',
+          'В соответствии с Законом Республики Таджикистан «Об электронном документе» сервер Taj Chat фиксирует точную дату, время и номер редакции принятой оферты в качестве юридически значимого подтверждения согласия Пользователя. Если вы не согласны с любым условием, не завершайте регистрацию.',
+        ],
+      },
+      {
+        heading: '3. Предмет соглашения',
+        body: [
+          'Оператор предоставляет Пользователю бесплатный неисключительный доступ к функционалу мессенджера Taj Chat: личные и групповые чаты, каналы, аудио- и видеозвонки, обмен файлами, голосовыми и видеосообщениями, стикеры, настройки безопасности и встроенный ИИ-помощник («Помощник»).',
+          'Оплата интернет-трафика и услуг мобильной связи осуществляется Пользователем самостоятельно. В случае появления в будущем дополнительных платных сервисов они будут подключаться исключительно по отдельному явному согласию Пользователя.',
+        ],
+      },
+      {
+        heading: '4. Права, обязанности сторон и оговорка об ИИ',
+        body: [
+          'Оператор обязуется поддерживать работу сервиса, обеспечивать защиту персональных данных согласно Политике конфиденциальности и предоставлять механизм самостоятельного удаления аккаунта (/delete-account).',
+          'Пользователь обязуется соблюдать Условия использования и законодательство Республики Таджикистан, бережно хранить данные входа, не допускать мошенничества, спама, экстремизма и любых материалов, угрожающих безопасности детей.',
+          'Ответы встроенного ИИ-агента «Помощник» носят исключительно справочно-информационный характер и не заменяют квалифицированную юридическую, медицинскую, финансовую или экстренную помощь.',
+        ],
+      },
+      {
+        heading: '5. Ответственность, изменение оферты и расторжение',
+        body: [
+          'Сервис предоставляется по принципу «как есть» («as is»). Оператор не несёт ответственности за обстоятельства непреодолимой силы (форс-мажор), сбои интернет-провайдеров и операторов связи, несанкционированный доступ к устройству Пользователя по его вине, а также за действия третьих лиц.',
+          'Оператор вправе обновлять редакцию Публичной оферты путём публикации новой версии в Taj Chat. Пользователь вправе в любой момент расторгнуть настоящее соглашение, навсегда удалив свой аккаунт в разделе Профиль или на странице /delete-account.',
+        ],
+      },
+      {
+        heading: '6. Разрешение споров и контакты',
+        body: [
+          'Все претензии и споры подлежат обязательному досудебному урегулированию путём направления обращения на электронный адрес поддержки со сроком рассмотрения до 30 календарных дней. При недостижении согласия спор разрешается в компетентных судах Республики Таджикистан по законодательству Республики Таджикистан.',
+          `Официальная почта поддержки и правовых обращений: ${supportEmail}`,
         ],
       },
     ],
@@ -413,10 +681,22 @@ export function LegalDocsView({
 
   const privacyDoc = getPrivacyContent(lang, supportEmail);
   const termsDoc = getTermsContent(lang, supportEmail);
+  const offerDoc = getOfferContent(lang, supportEmail);
+
+  const activeTextDoc =
+    tab === 'privacy' ? privacyDoc : tab === 'terms' ? termsDoc : tab === 'offer' ? offerDoc : null;
 
   const publicUrl =
     typeof window !== 'undefined'
-      ? `${window.location.origin}/${tab === 'privacy' ? 'privacy' : tab === 'terms' ? 'terms' : 'delete-account'}`
+      ? `${window.location.origin}/${
+          tab === 'privacy'
+            ? 'privacy'
+            : tab === 'terms'
+              ? 'terms'
+              : tab === 'offer'
+                ? 'offer'
+                : 'delete-account'
+        }`
       : '';
 
   async function handleCopyUrl() {
@@ -498,18 +778,10 @@ export function LegalDocsView({
           )}
           <div className="min-w-0">
             <h1 className="text-sm sm:text-base font-extrabold text-[var(--tc-text)] truncate">
-              {tab === 'privacy'
-                ? privacyDoc.title
-                : tab === 'terms'
-                  ? termsDoc.title
-                  : t.deleteAccountTitle}
+              {activeTextDoc ? activeTextDoc.title : t.deleteAccountTitle}
             </h1>
             <p className="text-[11px] text-[var(--tc-text-muted)] truncate">
-              {tab === 'delete-account'
-                ? t.appName
-                : tab === 'privacy'
-                  ? privacyDoc.updated
-                  : termsDoc.updated}
+              {activeTextDoc ? activeTextDoc.updated : t.appName}
             </p>
           </div>
         </div>
@@ -575,6 +847,19 @@ export function LegalDocsView({
 
         <button
           type="button"
+          onClick={() => setTab('offer')}
+          className={`min-h-[36px] px-3 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer tc-press ${
+            tab === 'offer'
+              ? 'tc-gradient-bg text-white tc-shadow-glow'
+              : 'bg-[var(--tc-surface)] border border-[var(--tc-border)] text-[var(--tc-text-muted)] hover:text-[var(--tc-text)]'
+          }`}
+        >
+          <FileCheck className="w-3.5 h-3.5" />
+          <span>{t.offerLink}</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setTab('delete-account')}
           className={`min-h-[36px] px-3 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer tc-press ${
             tab === 'delete-account'
@@ -605,9 +890,9 @@ export function LegalDocsView({
           </div>
         )}
 
-        {(tab === 'privacy' || tab === 'terms') && (
+        {activeTextDoc && (
           <div className="space-y-4">
-            {(tab === 'privacy' ? privacyDoc.sections : termsDoc.sections).map((sec) => (
+            {activeTextDoc.sections.map((sec) => (
               <section
                 key={sec.heading}
                 className="rounded-2xl bg-[var(--tc-surface-2)]/55 border border-[var(--tc-border)] p-4 space-y-2"

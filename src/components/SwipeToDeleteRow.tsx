@@ -1,5 +1,12 @@
 import { Trash2 } from 'lucide-react';
-import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react';
 
 interface SwipeToDeleteRowProps {
   itemKey: string;
@@ -9,6 +16,7 @@ interface SwipeToDeleteRowProps {
   deleteLabel: string;
   enabled?: boolean;
   roundedClassName?: string;
+  onLongPress?: () => void;
   children: ReactNode;
 }
 
@@ -16,6 +24,7 @@ const SWIPE_REVEAL_OFFSET = -86;
 const SWIPE_OPEN_THRESHOLD = -36;
 const SWIPE_INSTANT_DELETE_THRESHOLD = -132;
 const SWIPE_MAX_LEFT_OFFSET = -176;
+const LONG_PRESS_DURATION_MS = 460;
 
 export function SwipeToDeleteRow({
   itemKey,
@@ -25,6 +34,7 @@ export function SwipeToDeleteRow({
   deleteLabel,
   enabled = true,
   roundedClassName = 'rounded-2xl',
+  onLongPress,
   children,
 }: SwipeToDeleteRowProps) {
   const [dragOffset, setDragOffset] = useState<number | null>(null);
@@ -35,20 +45,35 @@ export function SwipeToDeleteRow({
     baseOffset: number;
     locked: 'none' | 'horizontal' | 'vertical';
   } | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
   const suppressClickUntilRef = useRef<number>(0);
 
-  if (!enabled) {
+  function clearLongPressTimer() {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  }
+
+  useEffect(() => {
+    return () => {
+      clearLongPressTimer();
+    };
+  }, []);
+
+  if (!enabled && !onLongPress) {
     return <>{children}</>;
   }
 
-  const isOpen = openKey === itemKey;
+  const isOpen = enabled && openKey === itemKey;
   const isDragging = dragOffset !== null;
-  const offsetX = isDragging ? dragOffset : isOpen ? SWIPE_REVEAL_OFFSET : 0;
+  const offsetX = enabled ? (isDragging ? dragOffset : isOpen ? SWIPE_REVEAL_OFFSET : 0) : 0;
   const revealWidth = Math.max(0, Math.abs(offsetX) - 6);
-  const showButton = offsetX < -4;
+  const showButton = enabled && offsetX < -4;
   const isStrongSwipe = offsetX <= SWIPE_INSTANT_DELETE_THRESHOLD;
 
   function triggerDelete() {
+    clearLongPressTimer();
     onOpenChange(null);
     setDragOffset(null);
     dragRef.current = null;
@@ -60,7 +85,7 @@ export function SwipeToDeleteRow({
     const targetEl = e.target as HTMLElement | null;
     if (targetEl?.closest('[data-swipe-delete-btn="true"], input, textarea, audio')) return;
 
-    if (openKey && openKey !== itemKey) {
+    if (enabled && openKey && openKey !== itemKey) {
       onOpenChange(null);
     }
 
@@ -71,6 +96,22 @@ export function SwipeToDeleteRow({
       baseOffset: isOpen ? SWIPE_REVEAL_OFFSET : 0,
       locked: 'none',
     };
+
+    clearLongPressTimer();
+    if (onLongPress && !isOpen) {
+      longPressTimerRef.current = window.setTimeout(() => {
+        longPressTimerRef.current = null;
+        if (!dragRef.current || dragRef.current.locked !== 'none') return;
+        dragRef.current = null;
+        suppressClickUntilRef.current = Date.now() + 550;
+        try {
+          navigator.vibrate?.(16);
+        } catch {
+          // Ignore vibration unsupported
+        }
+        onLongPress();
+      }, LONG_PRESS_DURATION_MS);
+    }
   }
 
   function handlePointerMove(e: ReactPointerEvent<HTMLDivElement>) {
@@ -79,6 +120,17 @@ export function SwipeToDeleteRow({
 
     const dx = e.clientX - drag.startX;
     const dy = e.clientY - drag.startY;
+
+    if (Math.abs(dx) > 9 || Math.abs(dy) > 9) {
+      clearLongPressTimer();
+    }
+
+    if (!enabled) {
+      if (Math.abs(dx) > 9 || Math.abs(dy) > 9) {
+        drag.locked = 'vertical';
+      }
+      return;
+    }
 
     if (drag.locked === 'vertical') return;
 
@@ -113,6 +165,7 @@ export function SwipeToDeleteRow({
   }
 
   function handlePointerUpOrCancel(e: ReactPointerEvent<HTMLDivElement>, cancelled = false) {
+    clearLongPressTimer();
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== e.pointerId) return;
     dragRef.current = null;
@@ -125,7 +178,7 @@ export function SwipeToDeleteRow({
       }
     }
 
-    if (drag.locked !== 'horizontal') {
+    if (!enabled || drag.locked !== 'horizontal') {
       setDragOffset(null);
       return;
     }
@@ -157,6 +210,17 @@ export function SwipeToDeleteRow({
     } else if (isOpen) {
       onOpenChange(null);
     }
+  }
+
+  function handleContextMenu(e: ReactMouseEvent<HTMLDivElement>) {
+    if (!onLongPress) return;
+    const targetEl = e.target as HTMLElement | null;
+    if (targetEl?.closest('input, textarea, audio')) return;
+    e.preventDefault();
+    clearLongPressTimer();
+    dragRef.current = null;
+    suppressClickUntilRef.current = Date.now() + 300;
+    onLongPress();
   }
 
   return (
@@ -193,6 +257,7 @@ export function SwipeToDeleteRow({
         onPointerMove={handlePointerMove}
         onPointerUp={(e) => handlePointerUpOrCancel(e, false)}
         onPointerCancel={(e) => handlePointerUpOrCancel(e, true)}
+        onContextMenu={handleContextMenu}
         onDragStart={(e) => e.preventDefault()}
         onClickCapture={(e) => {
           if (Date.now() < suppressClickUntilRef.current) {
@@ -207,11 +272,13 @@ export function SwipeToDeleteRow({
         style={{
           transform: offsetX !== 0 ? `translateX(${offsetX}px)` : undefined,
           transition: isDragging ? 'none' : 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1)',
+          WebkitTouchCallout: onLongPress ? 'none' : undefined,
         }}
-        className={`relative touch-pan-y ${isDragging ? 'select-none' : ''}`}
+        className={`relative touch-pan-y ${isDragging || onLongPress ? 'select-none' : ''}`}
       >
         {children}
       </div>
     </div>
   );
 }
+
