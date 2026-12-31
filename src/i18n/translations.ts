@@ -143,6 +143,12 @@ export interface TranslationDict {
   noSavedContactsHint: string;
   showAllContactsAction: string;
   phoneNotFoundTitle: string;
+  phoneSearchSectionTitle: string;
+  phoneSearchRegistered: string;
+  phoneSearchYourNumber: string;
+  phoneSearchNotRegistered: string;
+  phoneSearchEnterMore: string;
+  phoneSearchOpenChat: string;
   inviteToTajChatButton: string;
   inviteShareText: string;
   inviteCopiedNotice: string;
@@ -280,6 +286,13 @@ export interface TranslationDict {
   pinnedMessageLabel: string;
   pinChatAction: string;
   unpinChatAction: string;
+  chatActionPinContact: string;
+  chatActionUnpinContact: string;
+  chatActionHide: string;
+  chatActionForward: string;
+  chatActionReply: string;
+  chatActionDelete: string;
+  chatActionCopied: string;
   documentMessageLabel: string;
   transcribeVoiceAction: string;
   transcribingVoiceStatus: string;
@@ -493,6 +506,7 @@ export interface TranslationDict {
   legalSectionTitle: string;
   privacyPolicyLink: string;
   termsOfServiceLink: string;
+  offerLink: string;
   deleteAccountLink: string;
   deleteAccountTitle: string;
   deleteAccountHint: string;
@@ -822,6 +836,7 @@ export interface TranslationDict {
     INVALID_USERNAME: string;
     INVALID_DISPLAY_NAME: string;
     INVALID_BIRTHDAY: string;
+    OFFER_REQUIRED: string;
     INVALID_PHONE: string;
     PHONE_TAKEN: string;
     INVALID_PASSWORD: string;
@@ -887,7 +902,7 @@ export const translations: Record<Language, TranslationDict> = {
     chatsTab: 'Чаты',
     contactsTab: 'Контакты',
     profileTab: 'Профиль',
-    searchChatsPlaceholder: 'Поиск по чатам...',
+    searchChatsPlaceholder: 'Поиск по чатам или номеру...',
     searchContactsPlaceholder: 'Имя, @username или телефон...',
     newChatButton: 'Новый чат',
     savedMessagesTitle: 'Избранное',
@@ -988,6 +1003,12 @@ export const translations: Record<Language, TranslationDict> = {
     noSavedContactsHint: 'Добавьте друзей кнопкой «Добавить контакт» или из списка ниже — они всегда будут закреплены здесь.',
     showAllContactsAction: 'Показать всех',
     phoneNotFoundTitle: 'Пользователь с таким номером не найден. Возможно, он ещё не зарегистрирован.',
+    phoneSearchSectionTitle: 'Проверка номера в Taj Chat',
+    phoneSearchRegistered: 'Зарегистрирован в Taj Chat',
+    phoneSearchYourNumber: 'Это ваш номер — зарегистрирован в Taj Chat',
+    phoneSearchNotRegistered: 'Не зарегистрирован в Taj Chat',
+    phoneSearchEnterMore: 'Введите полный номер (минимум 9 цифр)',
+    phoneSearchOpenChat: 'Написать',
     inviteToTajChatButton: 'Пригласить в Taj Chat',
     inviteShareText: 'Привет! Присоединяйся ко мне в Taj Chat — быстром мессенджере для общения и звонков:',
     inviteCopiedNotice: 'Приглашение и ссылка скопированы',
@@ -1132,6 +1153,13 @@ export const translations: Record<Language, TranslationDict> = {
     pinnedMessageLabel: 'Закреплённое сообщение',
     pinChatAction: 'Закрепить чат',
     unpinChatAction: 'Открепить чат',
+    chatActionPinContact: 'Закрепить контакт',
+    chatActionUnpinContact: 'Открепить контакт',
+    chatActionHide: 'Скрыть контакт',
+    chatActionForward: 'Переслать',
+    chatActionReply: 'Ответить',
+    chatActionDelete: 'Удалить',
+    chatActionCopied: 'Скопировано для пересылки',
     documentMessageLabel: 'Документ',
     transcribeVoiceAction: 'Расшифровать',
     transcribingVoiceStatus: 'Расшифровка…',
@@ -1345,6 +1373,7 @@ export const translations: Record<Language, TranslationDict> = {
     legalSectionTitle: 'Правила и удаление аккаунта',
     privacyPolicyLink: 'Политика конфиденциальности',
     termsOfServiceLink: 'Условия использования',
+    offerLink: 'Публичная оферта',
     deleteAccountLink: 'Удаление аккаунта и данных',
     deleteAccountTitle: 'Удалить аккаунт навсегда',
     deleteAccountHint: 'Профиль, контакты, личные чаты, настройки уведомлений и сохранённые сессии будут удалены без возможности восстановления.',
@@ -1674,6 +1703,7 @@ export const translations: Record<Language, TranslationDict> = {
       INVALID_USERNAME: 'Логин должен содержать 3–24 символа: латинские буквы, цифры или _.',
       INVALID_DISPLAY_NAME: 'Укажите ваше имя (от 1 до 60 символов).',
       INVALID_BIRTHDAY: 'Укажите корректную дату рождения.',
+      OFFER_REQUIRED: 'Подтвердите согласие с публичной офертой и политикой конфиденциальности.',
       INVALID_PHONE: 'Введите корректный номер телефона (от 9 до 15 цифр, например +992 900 00 00 00).',
       PHONE_TAKEN: 'Этот номер уже зарегистрирован.',
       INVALID_PASSWORD: 'Пароль должен содержать минимум 6 символов.',
@@ -1737,7 +1767,7 @@ export const translations: Record<Language, TranslationDict> = {
     chatsTab: 'Суҳбатҳо',
     contactsTab: 'Тамосҳо',
     profileTab: 'Профил',
-    searchChatsPlaceholder: 'Ҷустуҷӯи суҳбатҳо...',
+    searchChatsPlaceholder: 'Ҷустуҷӯи суҳбат ё рақам...',
     searchContactsPlaceholder: 'Ном, @username ё рақами телефон...',
     newChatButton: 'Суҳбати нав',
     savedMessagesTitle: 'Паёмҳои захирашуда',
@@ -1838,6 +1868,12 @@ export const translations: Record<Language, TranslationDict> = {
     noSavedContactsHint: 'Дӯстонро бо тугмаи «Иловаи тамос» ё аз рӯйхати поён илова кунед — онҳо ҳамеша дар ин ҷо нишон дода мешаванд.',
     showAllContactsAction: 'Нишон додани ҳама',
     phoneNotFoundTitle: 'Корбар бо ин рақам ёфт нашуд. Шояд ӯ ҳанӯз сабти ном нашудааст.',
+    phoneSearchSectionTitle: 'Санҷиши рақам дар Taj Chat',
+    phoneSearchRegistered: 'Дар Taj Chat сабти ном шудааст',
+    phoneSearchYourNumber: 'Ин рақами шумост — дар Taj Chat сабт шудааст',
+    phoneSearchNotRegistered: 'Дар Taj Chat сабти ном нашудааст',
+    phoneSearchEnterMore: 'Рақами пурраро ворид кунед (ҳадди ақал 9 рақам)',
+    phoneSearchOpenChat: 'Навиштан',
     inviteToTajChatButton: 'Ба Taj Chat даъват кардан',
     inviteShareText: 'Салом! Ба ман дар Taj Chat ҳамроҳ шав — паёмрасони зуд барои суҳбат ва зангҳо:',
     inviteCopiedNotice: 'Даъватнома ва пайванд нусхабардорӣ шуд',
@@ -1982,6 +2018,13 @@ export const translations: Record<Language, TranslationDict> = {
     pinnedMessageLabel: 'Паёми часпондашуда',
     pinChatAction: 'Суҳбатро часпондан',
     unpinChatAction: 'Суҳбатро ҷудо кардан',
+    chatActionPinContact: 'Часпондани тамос',
+    chatActionUnpinContact: 'Ҷудо кардани тамос',
+    chatActionHide: 'Пинҳон кардани тамос',
+    chatActionForward: 'Ирсол кардан',
+    chatActionReply: 'Ҷавоб додан',
+    chatActionDelete: 'Нест кардан',
+    chatActionCopied: 'Барои ирсол нусха шуд',
     documentMessageLabel: 'Ҳуҷҷат',
     transcribeVoiceAction: 'Ба матн табдил додан',
     transcribingVoiceStatus: 'Табдилдиҳӣ…',
@@ -2162,6 +2205,7 @@ export const translations: Record<Language, TranslationDict> = {
     legalSectionTitle: 'Қоидаҳо ва нест кардани ҳисоб',
     privacyPolicyLink: 'Сиёсати махфият',
     termsOfServiceLink: 'Шартҳои истифода',
+    offerLink: 'Офертаи оммавӣ',
     deleteAccountLink: 'Нест кардани ҳисоб ва маълумот',
     deleteAccountTitle: 'Нест кардани ҳисоб барои ҳамеша',
     deleteAccountHint: 'Профил, тамосҳо, суҳбатҳои шахсӣ, танзимоти огоҳиномаҳо ва ҷаласаҳо бе бозгашт нест карда мешаванд.',
@@ -2524,6 +2568,7 @@ export const translations: Record<Language, TranslationDict> = {
       INVALID_USERNAME: 'Номи корбар бояд 3–24 аломат бошад: ҳарфҳои лотинӣ, рақамҳо ё _.',
       INVALID_DISPLAY_NAME: 'Номи худро ворид кунед (1–60 аломат).',
       INVALID_BIRTHDAY: 'Санаи дурусти таваллудро ворид кунед.',
+      OFFER_REQUIRED: 'Лутфан розигии худро ба офертаи оммавӣ ва сиёсати махфият тасдиқ кунед.',
       INVALID_PHONE: 'Рақами дурусти телефонро ворид кунед (аз 9 то 15 рақам, масалан +992 900 00 00 00).',
       PHONE_TAKEN: 'Ин рақам аллакай сабт шудааст.',
       INVALID_PASSWORD: 'Рамз бояд на камтар аз 6 аломат бошад.',
@@ -2587,7 +2632,7 @@ export const translations: Record<Language, TranslationDict> = {
     chatsTab: 'Chats',
     contactsTab: 'Contacts',
     profileTab: 'Profile',
-    searchChatsPlaceholder: 'Search chats...',
+    searchChatsPlaceholder: 'Search chats or phone...',
     searchContactsPlaceholder: 'Name, @username, or phone...',
     newChatButton: 'New chat',
     savedMessagesTitle: 'Saved Messages',
@@ -2688,6 +2733,12 @@ export const translations: Record<Language, TranslationDict> = {
     noSavedContactsHint: 'Add friends using Add contact or from the list below so they always stay pinned here.',
     showAllContactsAction: 'Show all',
     phoneNotFoundTitle: 'No user found with this phone number. They may not be registered yet.',
+    phoneSearchSectionTitle: 'Phone lookup in Taj Chat',
+    phoneSearchRegistered: 'Registered in Taj Chat',
+    phoneSearchYourNumber: 'This is your number — registered in Taj Chat',
+    phoneSearchNotRegistered: 'Not registered in Taj Chat',
+    phoneSearchEnterMore: 'Enter full phone number (at least 9 digits)',
+    phoneSearchOpenChat: 'Message',
     inviteToTajChatButton: 'Invite to Taj Chat',
     inviteShareText: 'Hey! Join me on Taj Chat — a fast messenger for chats and calls:',
     inviteCopiedNotice: 'Invite message and link copied',
@@ -2832,6 +2883,13 @@ export const translations: Record<Language, TranslationDict> = {
     pinnedMessageLabel: 'Pinned message',
     pinChatAction: 'Pin chat',
     unpinChatAction: 'Unpin chat',
+    chatActionPinContact: 'Pin contact',
+    chatActionUnpinContact: 'Unpin contact',
+    chatActionHide: 'Hide contact',
+    chatActionForward: 'Forward',
+    chatActionReply: 'Reply',
+    chatActionDelete: 'Delete',
+    chatActionCopied: 'Copied to forward',
     documentMessageLabel: 'Document',
     transcribeVoiceAction: 'Transcribe',
     transcribingVoiceStatus: 'Transcribing…',
@@ -3045,6 +3103,7 @@ export const translations: Record<Language, TranslationDict> = {
     legalSectionTitle: 'Legal & Account Deletion',
     privacyPolicyLink: 'Privacy Policy',
     termsOfServiceLink: 'Terms of Service',
+    offerLink: 'Public Offer',
     deleteAccountLink: 'Delete Account & Data',
     deleteAccountTitle: 'Delete account permanently',
     deleteAccountHint: 'Your profile, contacts, direct chats, notification tokens, and sessions will be permanently erased.',
@@ -3374,6 +3433,7 @@ export const translations: Record<Language, TranslationDict> = {
       INVALID_USERNAME: 'Username must be 3–24 characters: Latin letters, digits, or _.',
       INVALID_DISPLAY_NAME: 'Please enter your name (1–60 characters).',
       INVALID_BIRTHDAY: 'Please enter a valid birthday date.',
+      OFFER_REQUIRED: 'Please accept the Public Offer and Privacy Policy to continue.',
       INVALID_PHONE: 'Enter a valid phone number (9 to 15 digits, e.g. +992 900 00 00 00).',
       PHONE_TAKEN: 'This phone number is already registered.',
       INVALID_PASSWORD: 'Password must be at least 6 characters.',
@@ -3437,7 +3497,7 @@ export const translations: Record<Language, TranslationDict> = {
     chatsTab: '聊天',
     contactsTab: '联系人',
     profileTab: '我的',
-    searchChatsPlaceholder: '搜索聊天...',
+    searchChatsPlaceholder: '搜索聊天或手机号...',
     searchContactsPlaceholder: '姓名、@用户名或手机号...',
     newChatButton: '新建聊天',
     savedMessagesTitle: '收藏夹',
@@ -3538,6 +3598,12 @@ export const translations: Record<Language, TranslationDict> = {
     noSavedContactsHint: '通过“添加联系人”或下方列表添加好友后，他们会固定显示在这里。',
     showAllContactsAction: '显示全部',
     phoneNotFoundTitle: '未找到该手机号对应的用户，对方可能尚未注册。',
+    phoneSearchSectionTitle: 'Taj Chat 手机号查询',
+    phoneSearchRegistered: '已在 Taj Chat 注册',
+    phoneSearchYourNumber: '这是您的号码 — 已在 Taj Chat 注册',
+    phoneSearchNotRegistered: '未在 Taj Chat 注册',
+    phoneSearchEnterMore: '请输入完整手机号（至少 9 位数字）',
+    phoneSearchOpenChat: '发消息',
     inviteToTajChatButton: '邀请加入 Taj Chat',
     inviteShareText: '你好！快来 Taj Chat 和我一起聊天吧 — 快速好用的即时通讯与通话应用：',
     inviteCopiedNotice: '邀请文案与链接已复制',
@@ -3682,6 +3748,13 @@ export const translations: Record<Language, TranslationDict> = {
     pinnedMessageLabel: '置顶消息',
     pinChatAction: '置顶聊天',
     unpinChatAction: '取消置顶',
+    chatActionPinContact: '置顶联系人',
+    chatActionUnpinContact: '取消置顶联系人',
+    chatActionHide: '隐藏联系人',
+    chatActionForward: '转发',
+    chatActionReply: '回复',
+    chatActionDelete: '删除',
+    chatActionCopied: '已复制，可转发',
     documentMessageLabel: '文档',
     transcribeVoiceAction: '转文字',
     transcribingVoiceStatus: '正在识别语音…',
@@ -3895,6 +3968,7 @@ export const translations: Record<Language, TranslationDict> = {
     legalSectionTitle: '隐私条款与注销账号',
     privacyPolicyLink: '隐私政策',
     termsOfServiceLink: '服务条款',
+    offerLink: '公开要约',
     deleteAccountLink: '永久注销账号与数据',
     deleteAccountTitle: '永久删除账号',
     deleteAccountHint: '您的个人资料、联系人、私聊记录、通知订阅及登录会话将被永久清除且无法恢复。',
@@ -4224,6 +4298,7 @@ export const translations: Record<Language, TranslationDict> = {
       INVALID_USERNAME: '用户名须为 3–24 个字符，仅限英文字母、数字或下划线 _。',
       INVALID_DISPLAY_NAME: '请输入您的昵称（1–60 个字符）。',
       INVALID_BIRTHDAY: '请输入有效的出生日期。',
+      OFFER_REQUIRED: '请勾选同意公开要约和隐私政策后再继续。',
       INVALID_PHONE: '请输入有效的手机号码（9 至 15 位数字，例如 +992 900 00 00 00）。',
       PHONE_TAKEN: '该手机号码已被注册。',
       INVALID_PASSWORD: '密码至少需要 6 个字符。',
