@@ -97,6 +97,8 @@ export interface SelfUser extends UserPublic {
   pinnedChatIds?: string[];
   mutedChatIds?: string[];
   blockedUserIds?: string[];
+  acceptedOfferAt?: string;
+  acceptedOfferVersion?: string;
 }
 
 export type ChatType = 'direct' | 'group' | 'channel' | 'saved';
@@ -534,5 +536,39 @@ export interface WeatherCityResult {
   admin1?: string;
   latitude: number;
   longitude: number;
+}
+
+export interface MarketRatesData {
+  updatedAt: string;
+  fx: Partial<Record<'TJS' | 'EUR' | 'RUB' | 'CNY' | 'UZS' | 'KZT' | 'KGS' | 'TRY', number>>;
+  goldUsdOz: number | null;
+  goldUsdGram: number | null;
+  silverUsdOz: number | null;
+  silverUsdGram: number | null;
+  btcUsd: number | null;
+}
+
+export type TickerItemId =
+  | 'weather'
+  | 'usd'
+  | 'gold'
+  | 'eur'
+  | 'rub'
+  | 'cny'
+  | 'silver'
+  | 'btc'
+  | 'uzs'
+  | 'kzt'
+  | 'kgs'
+  | 'try';
+
+export type TickerBaseCurrency = 'TJS' | 'RUB' | 'USD';
+export type GoldUnit = 'gram' | 'oz';
+
+export interface TickerSettings {
+  enabledItems: TickerItemId[];
+  rotationIntervalSec: number;
+  baseCurrency: TickerBaseCurrency;
+  goldUnit: GoldUnit;
 }
 
