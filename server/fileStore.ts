@@ -34,6 +34,9 @@ interface PersistedSchema {
   communities?: StoredCommunity[];
   migrations?: {
     phoneNormalizedV1?: boolean;
+    phoneNormalizedV2?: boolean;
+    phoneForceReloginV1?: boolean;
+    freshResetV1?: boolean;
   };
 }
 
@@ -142,8 +145,8 @@ export class FileDatabaseAdapter implements DatabaseAdapter {
       }
     }
 
-    // One-time migration: normalize legacy stored phone numbers to unified `+<country><digits>` format
-    if (!this.state.migrations?.phoneNormalizedV1) {
+    // One-time migration: normalize legacy stored phone and secondaryPhone numbers to unified `+<country><digits>` format
+    if (!this.state.migrations?.phoneNormalizedV1 || !this.state.migrations?.phoneNormalizedV2) {
       for (const user of this.state.users) {
         if (typeof user.phone === 'string' && user.phone.trim()) {
           const fixed = normalizePhone(user.phone);
@@ -152,9 +155,125 @@ export class FileDatabaseAdapter implements DatabaseAdapter {
             modified = true;
           }
         }
+        if (typeof user.secondaryPhone === 'string' && user.secondaryPhone.trim()) {
+          const fixedSecond = normalizePhone(user.secondaryPhone);
+          if (fixedSecond && fixedSecond !== user.secondaryPhone) {
+            user.secondaryPhone = fixedSecond;
+            modified = true;
+          }
+        }
       }
-      this.state.migrations = { ...this.state.migrations, phoneNormalizedV1: true };
+      this.state.migrations = {
+        ...this.state.migrations,
+        phoneNormalizedV1: true,
+        phoneNormalizedV2: true,
+      };
       modified = true;
+    }
+
+    // One-time migration: deduplicate registered phones, require fresh phone sign-in, and revoke all existing sessions
+    if (!this.state.migrations?.phoneForceReloginV1) {
+      const nowIso = new Date().toISOString();
+      const claimedPhones = new Set<string>();
+      const sortedUsers = [...this.state.users].sort((a, b) =>
+        (a.createdAt || '').localeCompare(b.createdAt || ''),
+      );
+      let dedupedCount = 0;
+
+      for (const user of sortedUsers) {
+        if (user.isDirectoryOnly) continue;
+
+        if (typeof user.phone === 'string' && user.phone.trim()) {
+          const norm = normalizePhone(user.phone) || user.phone.trim();
+          if (claimedPhones.has(norm)) {
+            user.phone = undefined;
+            dedupedCount += 1;
+          } else {
+            user.phone = norm;
+            claimedPhones.add(norm);
+          }
+        } else if (user.phone !== undefined) {
+          user.phone = undefined;
+        }
+
+        if (typeof user.secondaryPhone === 'string' && user.secondaryPhone.trim()) {
+          const normSecond = normalizePhone(user.secondaryPhone) || user.secondaryPhone.trim();
+          if (claimedPhones.has(normSecond)) {
+            user.secondaryPhone = undefined;
+            dedupedCount += 1;
+          } else {
+            user.secondaryPhone = normSecond;
+            claimedPhones.add(normSecond);
+          }
+        } else if (user.secondaryPhone !== undefined) {
+          user.secondaryPhone = undefined;
+        }
+
+        user.phoneVerified = false;
+        user.sessionsRevokedAt = nowIso;
+      }
+
+      const clearedSessions = Array.isArray(this.state.userSessions)
+        ? this.state.userSessions.length
+        : 0;
+      this.state.userSessions = [];
+      this.state.pushSubscriptions = [];
+      this.state.migrations = {
+        ...this.state.migrations,
+        phoneNormalizedV1: true,
+        phoneNormalizedV2: true,
+        phoneForceReloginV1: true,
+      };
+      modified = true;
+      console.info(
+        `[Taj Chat] Phone DB refresh complete: uniquePhones=${claimedPhones.size}, deduped=${dedupedCount}, revokedSessions=${clearedSessions}`,
+      );
+    }
+
+    // One-time migration: complete fresh reset of all user accounts, chats, messages, media, and sessions
+    if (!this.state.migrations?.freshResetV1) {
+      const removedUsers = this.state.users.filter((u) => !u.isDirectoryOnly).length;
+      const removedChats = this.state.chats.length;
+      const removedMessages = this.state.messages.length;
+
+      this.state.users = SEED_DIRECTORY_USERS.map((seed) => ({ ...seed }));
+      this.state.chats = [];
+      this.state.messages = [];
+      this.state.scheduledMessages = [];
+      this.state.stories = [];
+      this.state.pushSubscriptions = [];
+      this.state.customStickers = [];
+      this.state.userSessions = [];
+      this.state.feedbackItems = [];
+      this.state.broadcastLists = [];
+      this.state.communities = [];
+
+      const uploadsDir = path.join(path.dirname(this.dataFile), 'uploads');
+      if (fs.existsSync(uploadsDir)) {
+        try {
+          for (const entry of fs.readdirSync(uploadsDir)) {
+            const fullPath = path.join(uploadsDir, entry);
+            const resolved = path.resolve(fullPath);
+            if (resolved.startsWith(path.resolve(uploadsDir) + path.sep)) {
+              fs.rmSync(resolved, { recursive: true, force: true });
+            }
+          }
+        } catch (err) {
+          console.warn('[Taj Chat] Could not clear uploads folder during reset:', err);
+        }
+      }
+
+      this.state.migrations = {
+        ...this.state.migrations,
+        phoneNormalizedV1: true,
+        phoneNormalizedV2: true,
+        phoneForceReloginV1: true,
+        freshResetV1: true,
+      };
+      modified = true;
+      console.info(
+        `[Taj Chat] Fresh reset complete: removedUsers=${removedUsers}, removedChats=${removedChats}, removedMessages=${removedMessages}`,
+      );
     }
 
     if (modified || !fs.existsSync(this.dataFile)) {
@@ -177,16 +296,21 @@ export class FileDatabaseAdapter implements DatabaseAdapter {
     return this.state.users.find((u) => u.username.toLowerCase() === normalized) ?? null;
   }
 
-  async getUserByPhone(phone: string): Promise<StoredUser | null> {
+  private findPhoneOwnerSync(phone: string, excludeUserId?: string): StoredUser | null {
     const normalized = normalizePhone(phone);
     if (!normalized) return null;
     return (
       this.state.users.find((u) => {
+        if (excludeUserId && u.id === excludeUserId) return false;
         const p1 = u.phone ? normalizePhone(u.phone) || u.phone : '';
         const p2 = u.secondaryPhone ? normalizePhone(u.secondaryPhone) || u.secondaryPhone : '';
         return (Boolean(p1) && p1 === normalized) || (Boolean(p2) && p2 === normalized);
       }) ?? null
     );
+  }
+
+  async getUserByPhone(phone: string): Promise<StoredUser | null> {
+    return this.findPhoneOwnerSync(phone);
   }
 
   async searchUsers(query: string, excludeUserId?: string): Promise<PublicUser[]> {
@@ -311,12 +435,34 @@ export class FileDatabaseAdapter implements DatabaseAdapter {
   }
 
   async createUser(user: StoredUser): Promise<StoredUser> {
-    const normalizedPhone = user.phone ? normalizePhone(user.phone) || user.phone : undefined;
-    const normalizedSecondary = user.secondaryPhone
-      ? normalizePhone(user.secondaryPhone) || user.secondaryPhone
+    const normalizedUsername = user.username.trim().toLowerCase();
+    if (this.state.users.some((u) => u.username.toLowerCase() === normalizedUsername)) {
+      const err = new Error('USERNAME_TAKEN') as Error & { code?: string };
+      err.code = 'USERNAME_TAKEN';
+      throw err;
+    }
+
+    const normalizedPhone = user.phone ? normalizePhone(user.phone) || user.phone.trim() : undefined;
+    const rawSecondary = user.secondaryPhone
+      ? normalizePhone(user.secondaryPhone) || user.secondaryPhone.trim()
       : undefined;
+    const normalizedSecondary =
+      rawSecondary && rawSecondary !== normalizedPhone ? rawSecondary : undefined;
+
+    if (normalizedPhone && this.findPhoneOwnerSync(normalizedPhone)) {
+      const err = new Error('PHONE_TAKEN') as Error & { code?: string };
+      err.code = 'PHONE_TAKEN';
+      throw err;
+    }
+    if (normalizedSecondary && this.findPhoneOwnerSync(normalizedSecondary)) {
+      const err = new Error('PHONE_TAKEN') as Error & { code?: string };
+      err.code = 'PHONE_TAKEN';
+      throw err;
+    }
+
     const toStore: StoredUser = {
       ...user,
+      username: normalizedUsername,
       ...(normalizedPhone ? { phone: normalizedPhone } : {}),
       ...(normalizedSecondary ? { secondaryPhone: normalizedSecondary } : {}),
     };
@@ -362,13 +508,35 @@ export class FileDatabaseAdapter implements DatabaseAdapter {
       nextPatch.birthday = cleanedBday || undefined;
     }
     if (typeof nextPatch.phone === 'string' && nextPatch.phone.trim()) {
-      nextPatch.phone = normalizePhone(nextPatch.phone) || nextPatch.phone;
+      const normalizedPhone = normalizePhone(nextPatch.phone) || nextPatch.phone.trim();
+      if (this.findPhoneOwnerSync(normalizedPhone, id)) {
+        const err = new Error('PHONE_TAKEN') as Error & { code?: string };
+        err.code = 'PHONE_TAKEN';
+        throw err;
+      }
+      nextPatch.phone = normalizedPhone;
     }
     if (typeof nextPatch.secondaryPhone === 'string') {
       const cleanedSecond = nextPatch.secondaryPhone.trim();
-      nextPatch.secondaryPhone = cleanedSecond
-        ? normalizePhone(cleanedSecond) || cleanedSecond
-        : undefined;
+      if (!cleanedSecond) {
+        nextPatch.secondaryPhone = undefined;
+      } else {
+        const normalizedSecond = normalizePhone(cleanedSecond) || cleanedSecond;
+        const effectivePrimary =
+          nextPatch.phone ?? this.state.users[idx].phone ?? '';
+        const normalizedPrimary = effectivePrimary
+          ? normalizePhone(effectivePrimary) || effectivePrimary
+          : '';
+        if (normalizedPrimary && normalizedSecond === normalizedPrimary) {
+          nextPatch.secondaryPhone = undefined;
+        } else if (this.findPhoneOwnerSync(normalizedSecond, id)) {
+          const err = new Error('PHONE_TAKEN') as Error & { code?: string };
+          err.code = 'PHONE_TAKEN';
+          throw err;
+        } else {
+          nextPatch.secondaryPhone = normalizedSecond;
+        }
+      }
     }
     this.state.users[idx] = { ...this.state.users[idx], ...nextPatch };
     this.flush();

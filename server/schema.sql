@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS users (
   username VARCHAR(32) UNIQUE NOT NULL,
   display_name VARCHAR(64) NOT NULL,
   phone VARCHAR(20) UNIQUE,
+  secondary_phone VARCHAR(20) UNIQUE,
   phone_verified BOOLEAN NOT NULL DEFAULT FALSE,
   allow_find_by_phone BOOLEAN NOT NULL DEFAULT TRUE,
   bio VARCHAR(240) DEFAULT '',
@@ -20,6 +21,7 @@ CREATE TABLE IF NOT EXISTS users (
 
 CREATE INDEX IF NOT EXISTS idx_users_username ON users (LOWER(username));
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_phone ON users (phone) WHERE phone IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_secondary_phone ON users (secondary_phone) WHERE secondary_phone IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS chats (
   id UUID PRIMARY KEY,

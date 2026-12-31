@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { createOtpDigest, verifyOtpDigest } from './auth.ts';
 
-export type OtpPurpose = 'reset' | 'bind';
+export type OtpPurpose = 'reset' | 'bind' | 'login';
 
 export interface SmsSendResult {
   deliveredExternally: boolean;
@@ -17,14 +17,23 @@ export interface SmsProvider {
 }
 
 function buildSmsText(code: string, purpose: OtpPurpose): string {
-  return purpose === 'reset'
-    ? `Taj Chat: код для сброса пароля — ${code}. Никому не сообщайте код.`
-    : `Taj Chat: код подтверждения номера — ${code}. Никому не сообщайте код.`;
+  if (purpose === 'reset') {
+    return `Taj Chat: код для сброса пароля — ${code}. Никому не сообщайте код.`;
+  }
+  if (purpose === 'login') {
+    return `Taj Chat: код для входа — ${code}. Никому не сообщайте код.`;
+  }
+  return `Taj Chat: код подтверждения номера — ${code}. Никому не сообщайте код.`;
 }
 
 export class DevConsoleSmsProvider implements SmsProvider {
   async sendCode(phone: string, code: string, purpose: OtpPurpose): Promise<SmsSendResult> {
-    const label = purpose === 'reset' ? 'Password Reset' : 'Phone Verification';
+    const label =
+      purpose === 'reset'
+        ? 'Password Reset'
+        : purpose === 'login'
+          ? 'Phone Login'
+          : 'Phone Verification';
     const isProduction = process.env.NODE_ENV === 'production';
     if (isProduction) {
       console.log(`[Taj Chat SMS | ${label}] Dispatched to ${phone.slice(0, 4)}*** (valid 5 min)`);
@@ -364,14 +373,24 @@ const MAX_VERIFY_ATTEMPTS = 5;
 const RESET_TICKET_TTL_MS = 10 * 60 * 1000; // 10 minutes
 const MAX_OTP_MAP_ENTRIES = 5000;
 
+interface SignupTicket {
+  phone: string;
+  expiresAt: number;
+}
+
 export class OtpManager {
   private readonly provider: SmsProvider;
   private readonly challenges = new Map<string, ActiveChallenge>();
   private readonly hourlyRequests = new Map<string, number[]>();
   private readonly resetTickets = new Map<string, ResetTicket>();
+  private readonly signupTickets = new Map<string, SignupTicket>();
 
   constructor(provider: SmsProvider = new DevConsoleSmsProvider()) {
     this.provider = provider;
+  }
+
+  isExternalSmsConfigured(): boolean {
+    return !(this.provider instanceof DevConsoleSmsProvider);
   }
 
   private pruneExpired(now = Date.now()): void {
@@ -393,6 +412,11 @@ export class OtpManager {
         this.resetTickets.delete(token);
       }
     }
+    for (const [token, ticket] of this.signupTickets) {
+      if (now > ticket.expiresAt) {
+        this.signupTickets.delete(token);
+      }
+    }
 
     while (this.challenges.size > MAX_OTP_MAP_ENTRIES) {
       const oldest = this.challenges.keys().next().value;
@@ -408,6 +432,11 @@ export class OtpManager {
       const oldest = this.resetTickets.keys().next().value;
       if (oldest === undefined) break;
       this.resetTickets.delete(oldest);
+    }
+    while (this.signupTickets.size > MAX_OTP_MAP_ENTRIES) {
+      const oldest = this.signupTickets.keys().next().value;
+      if (oldest === undefined) break;
+      this.signupTickets.delete(oldest);
     }
   }
 
@@ -552,6 +581,25 @@ export class OtpManager {
     const ticket = this.resetTickets.get(token);
     if (!ticket) return null;
     this.resetTickets.delete(token);
+    if (Date.now() > ticket.expiresAt) return null;
+    return ticket;
+  }
+
+  issueSignupTicket(phone: string): string {
+    const now = Date.now();
+    this.pruneExpired(now);
+    const token = crypto.randomBytes(24).toString('base64url');
+    this.signupTickets.set(token, {
+      phone,
+      expiresAt: now + RESET_TICKET_TTL_MS,
+    });
+    return token;
+  }
+
+  consumeSignupTicket(token: string): SignupTicket | null {
+    const ticket = this.signupTickets.get(token);
+    if (!ticket) return null;
+    this.signupTickets.delete(token);
     if (Date.now() > ticket.expiresAt) return null;
     return ticket;
   }
