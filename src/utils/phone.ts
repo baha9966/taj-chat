@@ -4,7 +4,11 @@
  */
 export function normalizePhone(raw: string): string | null {
   if (typeof raw !== 'string') return null;
-  const trimmed = raw
+  const normalizedDigits = raw
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[\uFF10-\uFF19]/g, (d) => String(d.charCodeAt(0) - 0xff10));
+  const trimmed = normalizedDigits
     .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, '')
     .replace(/\u00A0/g, ' ')
     .replace(/[\u2010-\u2015\u2212]/g, '-')
@@ -16,9 +20,12 @@ export function normalizePhone(raw: string): string | null {
   let digits = trimmed.replace(/\D/g, '');
   if (!digits) return null;
 
-  // International dialing prefix `00...` without `+`
-  if (!hasPlus && digits.startsWith('00') && digits.length >= 11) {
+  // International dialing prefix `00...` (with or without accidental `+`)
+  if (digits.startsWith('00') && digits.length >= 11) {
     digits = digits.slice(2);
+  } else if (!hasPlus && digits.startsWith('810') && digits.length >= 13) {
+    // CIS / Russia international exit prefix `810...`
+    digits = digits.slice(3);
   }
 
   // Exact 9 local Tajik digits (even if saved previously as `+988079966`) -> `+992...`
@@ -31,12 +38,25 @@ export function normalizePhone(raw: string): string | null {
     return `+992${digits.slice(4)}`;
   }
 
-  if (!hasPlus && (digits.startsWith('0') || digits.startsWith('8')) && digits.length >= 10) {
+  // Leading trunk `0` (safe with or without `+`, since no country code starts with `0`)
+  if (digits.startsWith('0') && digits.length >= 10) {
     const rest = digits.slice(1);
     if (rest.length === 9) {
       return `+992${rest}`;
     }
-    if (digits.startsWith('8') && rest.length === 10) {
+    if (rest.length >= 10 && rest.length <= 15) {
+      return `+${rest}`;
+    }
+    return null;
+  }
+
+  // Leading trunk `8` only when written without `+` (avoid altering real `+81/+82/+84/+86` numbers)
+  if (!hasPlus && digits.startsWith('8') && digits.length >= 10) {
+    const rest = digits.slice(1);
+    if (rest.length === 9) {
+      return `+992${rest}`;
+    }
+    if (rest.length === 10) {
       return `+7${rest}`;
     }
     if (rest.length >= 10 && rest.length <= 15) {
