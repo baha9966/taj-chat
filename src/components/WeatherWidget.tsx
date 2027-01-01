@@ -45,6 +45,29 @@ interface SavedWeatherLocation {
 
 const WEATHER_LOC_STORAGE_KEY = 'tajchat_weather_loc_v1';
 const WEATHER_LOC_EVENT = 'tajchat:weather-location-changed';
+const MARKET_RATES_CACHE_KEY = 'tajchat_market_rates_cache_v1';
+
+function loadCachedMarketRates(): MarketRatesData | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(MARKET_RATES_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as MarketRatesData;
+    if (!parsed || typeof parsed !== 'object' || typeof parsed.fx !== 'object') return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function saveCachedMarketRates(data: MarketRatesData): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(MARKET_RATES_CACHE_KEY, JSON.stringify(data));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 const QUICK_CITIES: Array<{
   lat: number;
@@ -215,7 +238,8 @@ export function WeatherBar({ lang, t, compactPill = false, onOpenRatesSettings }
   const [savedLoc, setSavedLoc] = useState<SavedWeatherLocation | null>(loadSavedLocation);
 
   const [tickerSettings, setTickerSettings] = useState<TickerSettings>(loadTickerSettings);
-  const [rates, setRates] = useState<MarketRatesData | null>(null);
+  const [rates, setRates] = useState<MarketRatesData | null>(loadCachedMarketRates);
+  const [ratesFailed, setRatesFailed] = useState(false);
   const [rateIndex, setRateIndex] = useState(0);
 
   const [cityQuery, setCityQuery] = useState('');
@@ -256,24 +280,46 @@ export function WeatherBar({ lang, t, compactPill = false, onOpenRatesSettings }
   );
   const showWeatherSlot = tickerSettings.enabledItems.includes('weather');
 
+  const hasEnabledRates = enabledRates.length > 0;
+
   useEffect(() => {
-    if (compactPill || enabledRates.length === 0) return;
+    if (compactPill || !hasEnabledRates) return;
     let active = true;
+    let retryTimer: number | undefined;
+    let attempts = 0;
+
     const pull = async () => {
       try {
         const res = await fetchMarketRates();
-        if (active) setRates(res.rates);
+        if (!active) return;
+        const hasFx = Boolean(res?.rates?.fx && Object.keys(res.rates.fx).length > 0);
+        if (res?.rates && (hasFx || res.rates.goldUsdOz || res.rates.btcUsd)) {
+          setRates(res.rates);
+          saveCachedMarketRates(res.rates);
+          setRatesFailed(false);
+          attempts = 0;
+          return;
+        }
+        throw new Error('EMPTY_RATES');
       } catch {
-        // keep last cached rates
+        if (!active) return;
+        attempts += 1;
+        if (attempts <= 3) {
+          retryTimer = window.setTimeout(() => void pull(), attempts * 8000);
+        } else {
+          setRatesFailed(true);
+        }
       }
     };
+
     void pull();
     const timer = window.setInterval(() => void pull(), 5 * 60 * 1000);
     return () => {
       active = false;
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
       window.clearInterval(timer);
     };
-  }, [compactPill, enabledRates.length > 0]);
+  }, [compactPill, hasEnabledRates]);
 
   useEffect(() => {
     if (compactPill || enabledRates.length <= 1) return;
@@ -500,7 +546,7 @@ export function WeatherBar({ lang, t, compactPill = false, onOpenRatesSettings }
                   {SHORT_TICKER_LABEL[activeRateId]}
                 </span>
                 <span className="text-[11px] font-bold font-mono-tabular text-[var(--tc-text)] truncate">
-                  {activeRateValue ?? '...'}
+                  {activeRateValue ?? (ratesFailed ? '—' : '...')}
                 </span>
               </span>
               {enabledRates.length > 1 && !showWeatherSlot && (
