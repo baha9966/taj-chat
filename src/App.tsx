@@ -632,7 +632,7 @@ export default function App() {
 
     const onControllerChange = () => {
       if (hadInitialController) {
-        setPwaUpdateAvailable(true);
+        setPwaUpdateAvailable(false);
         triggerSafeReload();
       }
     };
@@ -2151,6 +2151,14 @@ export default function App() {
   }, []);
 
   const handleApplyAppUpdate = useCallback(async (): Promise<void> => {
+    setPwaUpdateAvailable(false);
+    let reloaded = false;
+    const forceReload = () => {
+      if (reloaded) return;
+      reloaded = true;
+      window.location.reload();
+    };
+
     try {
       const reg =
         swRegistrationRef.current ||
@@ -2162,38 +2170,29 @@ export default function App() {
         await reg.update().catch(() => {});
         const waiting = reg.waiting;
         if (waiting) {
-          let reloaded = false;
-          const onControllerChange = () => {
-            if (reloaded) return;
-            reloaded = true;
-            window.location.reload();
-          };
-          navigator.serviceWorker.addEventListener('controllerchange', onControllerChange, {
+          navigator.serviceWorker.addEventListener('controllerchange', forceReload, {
             once: true,
           });
           waiting.postMessage({ type: 'SKIP_WAITING' });
-          window.setTimeout(() => {
-            if (!reloaded) {
-              reloaded = true;
-              window.location.reload();
-            }
-          }, 500);
+          window.setTimeout(forceReload, 600);
           return;
         }
-      }
-      if (updateSwRef.current && pwaUpdateAvailable) {
-        await updateSwRef.current(true);
-        return;
       }
       if (typeof window !== 'undefined' && 'caches' in window) {
         const cacheKeys = await window.caches.keys();
         await Promise.all(cacheKeys.map((key) => window.caches.delete(key)));
       }
+      if (updateSwRef.current) {
+        await Promise.race([
+          updateSwRef.current(true).catch(() => {}),
+          new Promise((resolve) => window.setTimeout(resolve, 600)),
+        ]);
+      }
     } catch {
       // Ignore cache/SW errors and fall back to reload
     }
-    window.location.reload();
-  }, [pwaUpdateAvailable]);
+    forceReload();
+  }, []);
 
   const hiddenChatIdSet = useMemo(
     () => new Set(currentUser?.hiddenChatIds || []),
